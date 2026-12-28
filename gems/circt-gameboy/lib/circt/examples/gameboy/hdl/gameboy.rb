@@ -11,9 +11,9 @@
 # - mappers/ - Memory bank controllers (mbc1-7, huc1/3, etc.)
 # - dma/ - DMA controllers (hdma.v)
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative '../utilities/hdl_loader'
 
 # Load Game Boy HDL component files from the selected source directory.

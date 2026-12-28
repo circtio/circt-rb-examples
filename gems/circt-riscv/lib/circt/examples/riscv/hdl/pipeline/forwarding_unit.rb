@@ -2,8 +2,8 @@
 # Implements data forwarding (bypassing) to resolve RAW hazards
 # without stalling when possible
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 require_relative '../constants'
 
 module RHDL

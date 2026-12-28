@@ -2,7 +2,7 @@
 # 5-stage pipeline: IF -> ID -> EX -> MEM -> WB
 # Includes forwarding and hazard detection
 
-require_relative '../../../../lib/rhdl'
+require 'rhdl/hdl'
 require_relative '../constants'
 require_relative '../alu'
 require_relative '../decoder'

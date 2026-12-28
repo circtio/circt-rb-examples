@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
+require 'rhdl/examples'
+
 module RHDL
   module Examples
     module SPARC64
       module Integration
         module ImportPatchSet
-          PATCH_ROOT = File.expand_path('../../patches', __dir__).freeze
+          PATCH_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'patches').freeze
           MINIMAL_PATCH_DIR = File.join(PATCH_ROOT, 'minimal').freeze
           MINIMAL_MEM_SIZE = "64'h00000000_00000020"
           MINIMAL_PATCH_TARGETS = %w[

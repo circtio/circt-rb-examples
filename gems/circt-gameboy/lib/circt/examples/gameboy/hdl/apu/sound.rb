@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/memory'
+require 'rhdl/hdl'
+require 'rhdl/dsl/memory'
 require_relative 'channel_square'
 require_relative 'channel_wave'
 require_relative 'channel_noise'

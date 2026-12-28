@@ -2,8 +2,8 @@
 # Evaluates branch conditions based on rs1 and rs2 values
 # Supports BEQ, BNE, BLT, BGE, BLTU, BGEU
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 require_relative 'constants'
 
 module RHDL

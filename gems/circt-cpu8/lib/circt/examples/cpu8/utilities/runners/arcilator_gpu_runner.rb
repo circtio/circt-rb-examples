@@ -6,6 +6,7 @@ require 'json'
 require 'open3'
 require 'rbconfig'
 require 'shellwords'
+require 'rhdl/examples'
 require 'rhdl/codegen'
 require 'rhdl/sim/model'
 require 'rhdl/codegen/circt/tooling'
@@ -20,7 +21,7 @@ module RHDL
       #   RHDL CPU -> verified HW/Comb/Seq -> arcilator (ArcToGPU LLVM IR)
       #   -> clang/llc object -> C++ shim .so/.dylib -> Fiddle
       class ArcilatorGpuRunner
-        BUILD_DIR = File.expand_path('../../.arcilator_gpu_build', __dir__)
+        BUILD_DIR = File.join(RHDL::Examples.root, '8bit', '.arcilator_gpu_build')
 
         REQUIRED_TOOLS = %w[circt-opt arcilator mlir-opt spirv-cross].freeze
         ARC_FLAGS = %w[--async-resets-as-sync --observe-registers].freeze

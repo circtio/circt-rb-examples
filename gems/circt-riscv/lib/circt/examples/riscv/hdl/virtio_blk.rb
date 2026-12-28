@@ -1,9 +1,9 @@
 # Minimal VirtIO block device (MMIO) for RISC-V simulation.
 # Exposes the register subset xv6 expects and processes queue 0 requests.
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative 'constants'
 
 module RHDL

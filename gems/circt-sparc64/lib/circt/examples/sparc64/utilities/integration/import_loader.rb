@@ -14,8 +14,8 @@ module RHDL
     module SPARC64
       module Integration
         module ImportLoader
-          DEFAULT_IMPORT_DIR = File.expand_path('../../import', __dir__).freeze
-          DEFAULT_BUILD_CACHE_ROOT = File.expand_path('../../../../tmp/sparc64_import_trees', __dir__).freeze
+          DEFAULT_IMPORT_DIR = Import::SystemImporter::DEFAULT_OUTPUT_DIR
+          DEFAULT_BUILD_CACHE_ROOT = File.expand_path('../tmp/sparc64_import_trees', RHDL::Examples.root).freeze
           DEFAULT_REFERENCE_ROOT = Import::SystemImporter::DEFAULT_REFERENCE_ROOT
           DEFAULT_IMPORT_TOP = 's1_top'
           DEFAULT_IMPORT_TOP_FILE = File.join(DEFAULT_REFERENCE_ROOT, 'os2wb', 's1_top.v').freeze
@@ -120,11 +120,11 @@ module RHDL
             private
 
             def build_digest(reference_root:, import_top:, import_top_file:, patches_dir:, patch_files:)
-              lib = File.expand_path('../../../../lib/rhdl', __dir__)
-              shared_import_pipeline = [
-                File.join(lib, 'cli/tasks/import_task.rb'),
-                *Dir.glob(File.join(lib, 'codegen/circt/**/*.rb')).sort
-              ]
+              shared_import_pipeline = $LOAD_PATH.flat_map do |lib|
+                Dir.glob('rhdl/{cli/tasks/import_task,codegen/circt/**/*}.rb', base: lib).map do |path|
+                  File.realpath(path, lib)
+                end
+              end.uniq.sort
               sources = Dir.glob(File.join(reference_root, '**/*')).select { |path| File.file?(path) }
               sources << import_top_file if File.file?(import_top_file)
               patch_digests = Array(patch_files).map do |path|

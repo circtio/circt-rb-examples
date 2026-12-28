@@ -6,9 +6,9 @@
 # - ce_n:  4MHz inverted clock enable (180° out of phase)
 # - ce_2x: 8MHz clock enable for GBC double speed mode
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 
 module RHDL
   module Examples

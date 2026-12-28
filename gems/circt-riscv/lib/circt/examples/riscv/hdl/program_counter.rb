@@ -2,9 +2,9 @@
 # Sequential component with load and increment control
 # Supports branching, jumping, and sequential execution
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 
 module RHDL
   module Examples

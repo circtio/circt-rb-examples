@@ -14,10 +14,10 @@
 # - Mode 2 (OAM Search): CPU can access VRAM only
 # - Mode 3 (Drawing): CPU cannot access VRAM or OAM
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
-require_relative '../../../../lib/rhdl/dsl/sequential'
-require_relative '../../../../lib/rhdl/dsl/memory'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
+require 'rhdl/dsl/memory'
 
 module RHDL
   module Examples

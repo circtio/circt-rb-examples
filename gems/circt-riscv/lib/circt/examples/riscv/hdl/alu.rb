@@ -2,8 +2,8 @@
 # Implements all RV32I arithmetic/logic ops and RV32M multiply/divide ops
 # Uses behavior DSL for Verilog export
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 require_relative 'constants'
 
 module RHDL

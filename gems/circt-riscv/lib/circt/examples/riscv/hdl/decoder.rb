@@ -2,8 +2,8 @@
 # Decodes instructions and generates control signals for the datapath
 # Fully synthesizable using behavior DSL
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 require_relative 'constants'
 
 module RHDL

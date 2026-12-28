@@ -2,8 +2,8 @@
 # Detects data hazards requiring pipeline stalls (load-use hazard)
 # and control hazards requiring flushes (branches/jumps)
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 
 module RHDL
   module Examples

@@ -1,9 +1,9 @@
 # Core-Local Interruptor (CLINT) - minimal machine timer subset
 # Provides memory-mapped mtime/mtimecmp registers and timer interrupt output
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative 'constants'
 
 module RHDL

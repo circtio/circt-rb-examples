@@ -2,7 +2,7 @@
 # Contains A, X, Y registers, Stack Pointer, Program Counter, and latches
 # All components use synthesizable patterns for Verilog export
 
-require_relative '../../../lib/rhdl'
+require 'rhdl/hdl'
 
 # Load individual register components
 require_relative 'registers/registers'

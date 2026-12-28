@@ -2,8 +2,8 @@
 # Extracts and sign-extends immediate values from instructions
 # Supports all RV32I instruction formats: I, S, B, U, J
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 require_relative 'constants'
 
 module RHDL

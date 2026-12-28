@@ -8,10 +8,10 @@
 # - 10 sprites per scanline limit
 # - Priority handling (DMG: X position, CGB: OAM order)
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
-require_relative '../../../../lib/rhdl/dsl/sequential'
-require_relative '../../../../lib/rhdl/dsl/memory'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
+require 'rhdl/dsl/memory'
 
 module RHDL
   module Examples

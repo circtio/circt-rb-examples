@@ -2,8 +2,8 @@
 # Uses Memory for Verilog export
 # 64KB addressable memory with RAM and ROM regions
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/memory'
+require 'rhdl/hdl'
+require 'rhdl/dsl/memory'
 
 module RHDL
   module Examples

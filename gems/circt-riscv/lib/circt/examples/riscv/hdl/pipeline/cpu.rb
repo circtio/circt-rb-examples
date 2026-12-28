@@ -7,9 +7,9 @@
 # to ensure correct timing. The behavior block runs BEFORE sequential propagation,
 # so inputs are "frozen" at the right values when registers latch.
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
-require_relative '../../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative '../constants'
 require_relative '../alu'
 require_relative '../decoder'

@@ -3,10 +3,10 @@
 # Interacts with CPU only through ports - no direct access to internals
 # Provides high-level methods for stepping, running, and debugging
 
-require_relative '../../../lib/rhdl/hdl'
+require 'rhdl/hdl'
 require_relative 'cpu'
 require_relative 'memory'
-require_relative '../../../spec/support/mos6502_assembler'
+require_relative '../utilities/assembler'
 
 module RHDL
   module Examples

@@ -8,16 +8,17 @@ require 'yaml'
 require 'json'
 require 'set'
 require 'rbconfig'
+require 'rhdl/examples'
 
 module RHDL
   module Examples
     module SPARC64
       module Import
         class SystemImporter
-          DEFAULT_REFERENCE_ROOT = File.expand_path('../../reference', __dir__)
+          DEFAULT_REFERENCE_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'reference')
           DEFAULT_TOP = 'W1'
           DEFAULT_TOP_FILE = File.join(DEFAULT_REFERENCE_ROOT, 'Top', 'W1.v')
-          DEFAULT_OUTPUT_DIR = File.expand_path('../../import', __dir__)
+          DEFAULT_OUTPUT_DIR = File.join(RHDL::Examples.root, 'sparc64', 'import')
           DEFAULT_IMPORT_STRATEGY = :mixed
           VALID_IMPORT_STRATEGIES = %i[mixed].freeze
           DEFAULT_HEADER_SEARCH_DIRS = [
@@ -979,7 +980,7 @@ module RHDL
             task_class = import_task_class
             unless task_class
               require 'rhdl'
-              require_relative '../../../../lib/rhdl/cli/tasks/import_task'
+              require 'rhdl/cli/tasks/import_task'
               task_class = RHDL::CLI::Tasks::ImportTask
             end
 
@@ -1050,15 +1051,13 @@ module RHDL
             emit_progress("emit normalized core MLIR: #{normalized_mlir_path}")
             stdout, stderr, status = Open3.capture3(
               RbConfig.ruby,
-              '-Ilib',
-              '-I.',
+              *$LOAD_PATH.map { |path| "-I#{path}" },
               '-e',
               normalized_core_mlir_script,
               output_dir,
               top_constant_name_for_loader,
               top,
-              normalized_mlir_path,
-              chdir: repo_root
+              normalized_mlir_path
             )
 
             unless status.success? && File.file?(normalized_mlir_path)
@@ -1097,10 +1096,6 @@ module RHDL
 
           def top_constant_name_for_loader
             top.split('_').map { |segment| segment.empty? ? segment : "#{segment[0].upcase}#{segment[1..]}" }.join
-          end
-
-          def repo_root
-            @repo_root ||= File.expand_path('../../../..', __dir__)
           end
 
           def remap_output_layout(files_written:, module_source_relpaths:, diagnostics:)

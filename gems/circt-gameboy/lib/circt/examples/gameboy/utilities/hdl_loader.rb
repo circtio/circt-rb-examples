@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/codegen/source/component_tree'
+require 'rhdl/hdl'
 
 module RHDL
   module Examples
@@ -35,7 +34,9 @@ module RHDL
 
         class << self
           def resolve_hdl_dir(hdl_dir: nil)
-            File.expand_path(hdl_dir || ENV[HDL_DIR_ENV] || DEFAULT_HDL_DIR)
+            path = File.expand_path(hdl_dir || ENV[HDL_DIR_ENV] || DEFAULT_HDL_DIR)
+            # A checkout also exposes the hand-written tree at examples/gameboy/hdl.
+            File.identical?(path, DEFAULT_HDL_DIR) ? DEFAULT_HDL_DIR : path
           end
 
           def loaded_from
@@ -86,6 +87,7 @@ module RHDL
                     "Re-run the importer or pass --top explicitly."
             end
 
+            require 'rhdl/codegen/source/component_tree'
             namespace = RHDL::Codegen::Source::ComponentTree.load(root)
             name = camelize_name(top_name.to_s)
             component = namespace.const_get(name, false) if namespace.const_defined?(name, false)

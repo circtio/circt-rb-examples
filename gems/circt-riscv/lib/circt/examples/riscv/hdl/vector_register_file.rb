@@ -1,10 +1,10 @@
 # RVV vector register file (scoped baseline)
 # 32 vector registers, each with 4 x 32-bit lanes (VLEN=128, SEW=32).
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
-require_relative '../../../lib/rhdl/dsl/memory'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
+require 'rhdl/dsl/memory'
 
 module RHDL
   module Examples

@@ -4,9 +4,9 @@
 # Sequential - requires always @(posedge clk) for synthesis
 # FULLY DECLARATIVE - no behavioral Ruby code, only DSL constructs
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative 'registers'
 require_relative 'registers/status_register'
 require_relative 'alu'

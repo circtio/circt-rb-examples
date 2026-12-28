@@ -14,9 +14,9 @@ module RHDL
         # This importer intentionally uses blackbox stubs for child modules to establish a
         # deterministic top-level import baseline.
         class SystemImporter
-          DEFAULT_REFERENCE_ROOT = File.expand_path('../../reference', __dir__)
-          DEFAULT_COMMON_MEMORIES_ROOT = File.expand_path('../../../common/memories', __dir__)
-          PATCHES_ROOT = File.expand_path('../../patches', __dir__)
+          DEFAULT_REFERENCE_ROOT = File.join(RHDL::Examples.root, 'ao486', 'reference')
+          DEFAULT_COMMON_MEMORIES_ROOT = File.join(RHDL::Examples.root, 'common', 'memories')
+          PATCHES_ROOT = File.join(RHDL::Examples.root, 'ao486', 'patches')
           DEFAULT_PATCHES_ROOT = File.join(PATCHES_ROOT, 'parity')
           DEFAULT_SOURCE_PATH = File.join(DEFAULT_REFERENCE_ROOT, 'rtl', 'system.v')
           DEFAULT_TOP = 'system'

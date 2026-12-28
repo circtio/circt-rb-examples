@@ -1,9 +1,9 @@
 # UART (16550-like) minimal model for RV32 simulation
 # Supports byte MMIO accesses used by xv6 initialization and console input paths.
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative 'constants'
 
 module RHDL

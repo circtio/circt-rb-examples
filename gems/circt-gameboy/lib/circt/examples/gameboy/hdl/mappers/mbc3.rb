@@ -17,9 +17,9 @@
 # - 0x4000-0x5FFF: RAM Bank or RTC Register Select
 # - 0x6000-0x7FFF: Latch Clock Data
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
-require_relative '../../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 
 module RHDL
   module Examples

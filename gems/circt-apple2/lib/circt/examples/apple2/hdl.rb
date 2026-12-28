@@ -17,7 +17,7 @@
 # - Apple2: Top-level integration
 #
 # Usage:
-#   require 'examples/apple2/hdl'
+#   require 'circt/examples/apple2'
 #
 #   # Create Apple II instance
 #   apple = RHDL::Examples::Apple2::Apple2.new('apple2')
@@ -29,7 +29,7 @@
 #   simulator = RHDL::Sim::Simulator.new(apple)
 #   simulator.run(cycles)
 
-require 'rhdl'
+require 'rhdl/hdl'
 
 # Load all Apple II HDL components
 require_relative 'hdl/timing_generator'

@@ -2,8 +2,8 @@
 # Computes effective addresses for all 6502 addressing modes
 # Combinational logic - synthesized from behavior DSL
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 
 module RHDL
   module Examples

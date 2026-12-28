@@ -1,9 +1,9 @@
 # Platform-Level Interrupt Controller (PLIC) - minimal multi-source subset
 # Provides priority/enable/threshold/claim-complete for sources 1 and 10.
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative 'constants'
 
 module RHDL

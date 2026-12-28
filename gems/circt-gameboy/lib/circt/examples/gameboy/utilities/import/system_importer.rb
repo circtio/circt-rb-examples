@@ -9,6 +9,7 @@ require 'set'
 require 'pathname'
 require 'open3'
 require 'shellwords'
+require 'rhdl/examples'
 
 module RHDL
   module Examples
@@ -18,7 +19,7 @@ module RHDL
         # Resolves source files from Quartus QIP manifests and delegates import
         # execution to the shared CLI ImportTask flow.
         class SystemImporter
-          DEFAULT_REFERENCE_ROOT = File.expand_path('../../reference', __dir__)
+          DEFAULT_REFERENCE_ROOT = File.join(RHDL::Examples.root, 'gameboy', 'reference')
           DEFAULT_QIP_PATH = File.join(DEFAULT_REFERENCE_ROOT, 'files.qip')
           DEFAULT_TOP = 'gb'
           # The six stores drive mutually exclusive sprite data. The two-state
@@ -26,7 +27,7 @@ module RHDL
           WIRED_OR = %w[spr_tile0 spr_tile1 spr_pal spr_prio spr_index spr_cgb_pal]
                      .map { |pin| "sprites_extra.#{pin}".freeze }.freeze
           DEFAULT_TOP_FILE = File.join(DEFAULT_REFERENCE_ROOT, 'rtl', 'gb.v')
-          DEFAULT_OUTPUT_DIR = File.expand_path('../../import', __dir__)
+          DEFAULT_OUTPUT_DIR = File.join(RHDL::Examples.root, 'gameboy', 'import')
           DEFAULT_IMPORT_STRATEGY = :mixed
           VALID_IMPORT_STRATEGIES = %i[mixed].freeze
           DEFAULT_AUTO_STUB_MODULES = false
@@ -781,7 +782,7 @@ module RHDL
             task_class = import_task_class
             unless task_class
               require 'rhdl'
-              require_relative '../../../../lib/rhdl/cli/tasks/import_task'
+              require 'rhdl/cli/tasks/import_task'
               task_class = RHDL::CLI::Tasks::ImportTask
             end
 

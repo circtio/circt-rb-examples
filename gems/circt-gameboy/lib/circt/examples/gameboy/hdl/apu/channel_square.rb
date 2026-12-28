@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative '../../../../lib/rhdl'
+require 'rhdl/hdl'
 require_relative 'channel_timing'
 
 module RHDL

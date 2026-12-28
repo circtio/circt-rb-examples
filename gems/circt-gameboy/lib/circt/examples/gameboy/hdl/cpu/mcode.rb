@@ -8,8 +8,8 @@
 # is broken into machine cycles (m_cycles), and each machine cycle
 # has multiple T-states for timing.
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
 
 module RHDL
   module Examples

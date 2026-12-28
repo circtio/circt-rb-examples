@@ -5,9 +5,9 @@
 # For testing, use the Harness class which provides a cleaner interface
 # and interacts with the CPU only through ports.
 
-require_relative '../../../lib/rhdl'
-require_relative '../../../lib/rhdl/dsl/behavior'
-require_relative '../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 require_relative 'constants'
 require_relative 'alu'
 require_relative 'register_file'

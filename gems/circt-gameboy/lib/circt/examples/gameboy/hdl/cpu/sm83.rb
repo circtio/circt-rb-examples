@@ -22,9 +22,9 @@
 # Control: JP nn | JP cc,nn | JP (HL) | JR n | JR cc,n | CALL nn | CALL cc,nn | RET | RET cc | RETI | RST
 # Misc: NOP | HALT | STOP | DI | EI
 
-require_relative '../../../../lib/rhdl'
-require_relative '../../../../lib/rhdl/dsl/behavior'
-require_relative '../../../../lib/rhdl/dsl/sequential'
+require 'rhdl/hdl'
+require 'rhdl/dsl/behavior'
+require 'rhdl/dsl/sequential'
 
 module RHDL
   module Examples

@@ -1,7 +1,7 @@
 # Pipelined RISC-V RV32I CPU
 # 5-stage pipeline with hazard detection and forwarding
 
-require_relative '../../../../lib/rhdl'
+require 'rhdl/hdl'
 require_relative '../memory'
 require_relative 'pipelined_datapath'
 
