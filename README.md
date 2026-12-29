@@ -8,8 +8,10 @@ pins the boards to the matching [Ruby SDK](https://github.com/circtio/circt-rb).
 ## Install from RubyGems
 
 Use Ruby 3.1 or newer. Install all seven board libraries and the SDK
-with one command. The SDK's `fiddle` dependency may need a C compiler,
-Make and libffi headers (`build-essential libffi-dev` on Debian or Ubuntu).
+with one command. To build the SDK's `fiddle` dependency, you need a C
+compiler, Make and the development headers for Ruby and libffi. For the
+system Ruby on Debian or Ubuntu, install `build-essential`, `ruby-dev`
+and `libffi-dev`.
 
 ```sh
 gem install circt-examples --pre
