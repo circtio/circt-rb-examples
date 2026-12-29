@@ -2,29 +2,27 @@
 
 The `circt-examples` gem installs seven boards and loads each one on first
 use. Each board also has its own gem with the full Ruby implementation.
-This repository targets the development version `0.1.0.pre.1` of the
-[Ruby SDK](https://github.com/circtio/circt-rb).
+The [`circt-examples` prerelease](https://rubygems.org/gems/circt-examples/versions/0.1.0.pre.1)
+pins the boards to the matching [Ruby SDK](https://github.com/circtio/circt-rb).
+
+## Install from RubyGems
+
+Use Ruby 3.1 or newer. Install all seven board libraries and the SDK
+with one command. The SDK's `fiddle` dependency may need a C compiler,
+Make and libffi headers (`build-essential libffi-dev` on Debian or Ubuntu).
+
+```sh
+gem install circt-examples --pre
+```
+
+For just the CPU below, run `gem install circt-cpu8 --pre`.
+In a Bundler project, add `gem 'circt-examples', '0.1.0.pre.1'` or
+`gem 'circt-cpu8', '0.1.0.pre.1'` to the Gemfile, run `bundle install`
+and prefix Ruby commands with `bundle exec`.
 
 ## Try the educational CPU
 
-Use Ruby 3.1 or newer. CI uses Ruby 3.3. The SDK bundle builds the
-`fiddle` extension, which needs a C compiler, Make and libffi headers
-(`build-essential libffi-dev` on Debian or Ubuntu). Clone these projects
-into the same parent directory with Git symlinks enabled. If you already have
-[circt-workspace](https://github.com/circtio/circt-workspace) with its submodules,
-start in `packages/circt-rb-examples` and skip the clone commands.
-
-```sh
-git clone https://github.com/circtio/circt-rb-examples.git
-git clone https://github.com/circtio/circt-rb.git
-git clone https://github.com/circtio/circt-host.git
-git clone https://github.com/circtio/circt-runtime.git
-cd circt-rb-examples
-bundle install
-ruby ../circt-rb/test/packages.rb
-```
-
-Save this as `cpu.rb` and run `bundle exec ruby cpu.rb`. The example uses
+Save this as `cpu.rb` and run `ruby cpu.rb`. The example uses
 the Ruby interpreter and needs no compiler or external ROM.
 
 ```ruby
@@ -36,14 +34,6 @@ puts cpu.acc # 5
 ```
 
 For the umbrella gem, use `require 'circt/examples'` and the same constants.
-To depend on just one board during development, use these paths in a
-Gemfile beside the checked-out repositories.
-
-```ruby
-source 'https://rubygems.org'
-gem 'circt-components', '= 0.1.0.pre.1', path: 'circt-rb/gems', glob: '*/*.gemspec'
-gem 'circt-cpu8', '= 0.1.0.pre.1', path: 'circt-rb-examples/gems/circt-cpu8'
-```
 
 | Gem | Require path | Example under `CIRCT::Examples` |
 | --- | --- | --- |
@@ -75,7 +65,30 @@ examples. Generated designs and simulator build caches stay in the workspace.
 
 ## Development
 
-Use this repository's Gemfile to work on the SDK and boards together.
+Clone these projects into the same parent directory with Git symlinks
+enabled. If you already have
+[circt-workspace](https://github.com/circtio/circt-workspace) with its submodules,
+start in `packages/circt-rb-examples` and skip the clone commands.
+
+```sh
+git clone https://github.com/circtio/circt-rb-examples.git
+git clone https://github.com/circtio/circt-rb.git
+git clone https://github.com/circtio/circt-host.git
+git clone https://github.com/circtio/circt-runtime.git
+cd circt-rb-examples
+bundle install
+ruby ../circt-rb/test/packages.rb
+```
+
+To depend on just one board during development, use these paths in a
+Gemfile beside the checked-out repositories.
+
+```ruby
+source 'https://rubygems.org'
+gem 'circt-components', '= 0.1.0.pre.1', path: 'circt-rb/gems', glob: '*/*.gemspec'
+gem 'circt-cpu8', '= 0.1.0.pre.1', path: 'circt-rb-examples/gems/circt-cpu8'
+```
+
 The standalone check above builds local gems in strict mode and runs
 [the installed tests](test/installed.rb) with no compiler on `PATH`.
 It checks the installed payload and declared dependencies, exercises each
