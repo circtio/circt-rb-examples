@@ -99,8 +99,8 @@ module RHDL
       output :y_debug, width: 8          # Y register
       output :s_debug, width: 8          # Stack pointer
       output :p_debug, width: 8          # Processor status
+      output :cycle2_debug               # PC and opcode latched together
 
-      # Pause control
       input :pause                       # Pause CPU execution
 
       # ROM memory (12KB: $D000-$FFFF)
@@ -238,7 +238,7 @@ module RHDL
       port [:cpu, :we] => :cpu_we
       port [:cpu, :do_out] => :cpu_dout
 
-      # CPU debug outputs
+      port [:cpu, :debug_cycle2] => :cycle2_debug
       port [:cpu, :debug_pc] => :pc_debug
       port [:cpu, :debug_opcode] => :opcode_debug
       port [:cpu, :debug_a] => :a_debug
