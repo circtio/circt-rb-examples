@@ -4,6 +4,6 @@ require_relative '../../gem_spec'
 
 CirctExamplesGem.build(
   __FILE__,
-  summary: 'AO486 Verilog system and CPU importers',
+  summary: 'Editable Ruby import and RTL parity programs for the MiSTer ao486 CPU',
   dependencies: %w[circt]
 )

@@ -14,8 +14,7 @@ module RHDL
         # 1. code starts at the physical reset vector
         # 2. they execute with `cache_disable=1`
         # 3. code fetch parity is compared on `PC + bytes`
-        # 4. richer fixtures are self-checking and stay register-heavy because
-        #    imported CPU-top data-memory parity is still incomplete
+        # 4. multiply fixtures exercise the CPU's external memory writes
         module CpuParityPrograms
           RESET_VECTOR_PHYSICAL = 0xFFFF0
           RESET_SEGMENT_BASE = 0xF0000
@@ -86,7 +85,9 @@ module RHDL
               reset_smoke_program,
               prime_sieve_program,
               mandelbrot_program,
-              game_of_life_program
+              game_of_life_program,
+              multiply_store_program(:mul),
+              multiply_store_program(:imul)
             ].freeze
           end
 
@@ -166,6 +167,35 @@ module RHDL
               max_cycles: ICACHE_STARTUP_CYCLES + 128,
               min_fetch_groups: 3,
               expected_memory: {}
+            )
+          end
+
+          # Both signed and unsigned multiplication produce the same low
+          # word. Checking DX distinguishes sign extension at the 33-bit ALU.
+          def multiply_store_program(operation)
+            Program.new(
+              name: :"#{operation}_store",
+              description: "16-bit #{operation.upcase} with an aligned little-endian memory store.",
+              source: <<~ASM,
+                .intel_syntax noprefix
+                .code16
+                xor ax, ax
+                mov ds, ax
+                mov ax, -258
+                mov bx, 3
+                #{operation} bx
+                mov [0x0200], ax
+                hlt
+              ASM
+              max_cycles: 256, min_fetch_groups: 8,
+              expected_memory: { 0x200 => 0xfa, 0x201 => 0xfc },
+              expected_final_registers: { trace_arch_eax: 0xfcfa, trace_arch_edx: operation == :imul ? 0xffff : 2 },
+              expected_fetch_pc_trace: [
+                [0xfff0, [0x31, 0xc0, 0x8e, 0xd8]],
+                [0xfff4, [0xb8, 0xfe, 0xfe, 0xbb]],
+                [0xfff8, [3, 0, 0xf7, operation == :imul ? 0xeb : 0xe3]],
+                [0xfffc, [0xa3, 0, 2, 0xf4]]
+              ]
             )
           end
 

@@ -106,13 +106,30 @@ when 'riscv'
   alu.propagate
   check(alu.get_output(:result), 0xffff_ffff) # -1
 when 'ao486'
-  check(CIRCT::Examples::AO486::Import::CpuImporter::DEFAULT_REFERENCE_ROOT, File.expand_path('boards/ao486/reference'))
+  cpu = CIRCT::Examples::AO486::Import::CpuImporter
+  check(cpu::DEFAULT_REFERENCE_ROOT, File.expand_path('boards/ao486/reference'))
+  check(cpu::DEFAULT_SOURCE_PATH, File.expand_path('boards/ao486/reference/rtl/ao486/ao486.v'))
+  check(cpu::DEFAULT_TOP, 'ao486')
   Dir.mkdir('rtl')
   Dir.mkdir('rtl/ao486')
   File.write('rtl/ao486/ao486.v', "module ao486(input wire a, output wire y); assign y = a; endmodule\n")
-  importer = CIRCT::Examples::AO486::Import::CpuImporter.new(source_path: 'rtl/ao486/ao486.v', output_dir: 'out')
-  staged = importer.stage_verilog(workspace: 'staged')
-  raise 'AO486 staging failed' unless File.read(staged.fetch(:staged_system_path)).include?('assign y = a')
+  importer = cpu.new(source_path: 'rtl/ao486/ao486.v', output_dir: 'out')
+  check(importer.source_path, File.expand_path('rtl/ao486/ao486.v'))
+  [{ top: 'other' }, { models: { 'unknown' => 'unknown.v' } }].each do |options|
+    begin
+      cpu.new(output_dir: 'out', **options)
+      raise "Accepted invalid ao486 options #{options.inspect}"
+    rescue ArgumentError
+      # The CPU profile has a fixed top and supplies its own memory models.
+    end
+  end
+  # A lone module is not a Quartus CPU project. Reject it before invoking
+  # external tools or writing a partial design.
+  result = importer.run
+  check(result.success?, false)
+  check(result.files_written, [])
+  check(File.exist?('out'), false)
+  raise "Missing AO486 project diagnostic: #{result.diagnostics}" unless result.diagnostics.join.include?('ao486.qip')
 when 'sparc64'
   check(CIRCT::Examples::SPARC64::Import::SystemImporter::DEFAULT_REFERENCE_ROOT, File.expand_path('boards/sparc64/reference'))
   File.write('W1.v', "module W1(input wire a, output wire y); assign y = a; endmodule\n")
