@@ -3,6 +3,7 @@
 require 'digest'
 require 'fileutils'
 require 'json'
+require 'tmpdir'
 require 'rhdl'
 require 'rhdl/codegen/source/component_tree'
 
@@ -14,13 +15,19 @@ module RHDL
     module SPARC64
       module Integration
         module ImportLoader
-          DEFAULT_IMPORT_DIR = Import::SystemImporter::DEFAULT_OUTPUT_DIR
+          DEFAULT_IMPORT_DIR = File.join(Import::SystemImporter::RAISED_ROOT, Import::SystemImporter::DEFAULT_TOP)
           DEFAULT_BUILD_CACHE_ROOT = File.expand_path('../tmp/sparc64_import_trees', RHDL::Examples.root).freeze
           DEFAULT_REFERENCE_ROOT = Import::SystemImporter::DEFAULT_REFERENCE_ROOT
           DEFAULT_IMPORT_TOP = 's1_top'
           DEFAULT_IMPORT_TOP_FILE = File.join(DEFAULT_REFERENCE_ROOT, 'os2wb', 's1_top.v').freeze
 
           class << self
+            def source_import_dir(top: DEFAULT_IMPORT_TOP)
+              raise ArgumentError, "Unsupported SPARC64 top #{top.inspect}" unless %w[s1_top W1].include?(top.to_s)
+
+              File.join(Import::SystemImporter::RAISED_ROOT, top.to_s)
+            end
+
             def resolve_import_dir(import_dir: nil)
               File.expand_path(import_dir || DEFAULT_IMPORT_DIR)
             end
@@ -29,28 +36,22 @@ module RHDL
               @loaded_tree&.first
             end
 
-            def load_component_class(top: 'S1Top', import_dir: nil, fast_boot: false,
-                                     build_cache_root: DEFAULT_BUILD_CACHE_ROOT,
-                                     reference_root: DEFAULT_REFERENCE_ROOT,
-                                     import_top: nil,
-                                     import_top_file: nil,
-                                     importer_class: Import::SystemImporter)
-              resolved_import_dir =
-                if import_dir
-                  resolve_import_dir(import_dir: import_dir)
-                elsif fast_boot
-                  build_import_dir(
-                    build_cache_root: build_cache_root,
-                    reference_root: reference_root,
-                    import_top: import_top || default_import_top(top),
-                    import_top_file: import_top_file,
-                    fast_boot: true,
-                    importer_class: importer_class
-                  )
-                else
-                  resolve_import_dir
-                end
+            def component_dir(import_dir: nil, fast_boot: true, build_cache_root: DEFAULT_BUILD_CACHE_ROOT,
+                              reference_root: DEFAULT_REFERENCE_ROOT, import_top: DEFAULT_IMPORT_TOP,
+                              import_top_file: nil, importer_class: Import::SystemImporter)
+              return resolve_import_dir(import_dir: import_dir) if import_dir
+              if fast_boot && importer_class == Import::SystemImporter &&
+                 reference_root == DEFAULT_REFERENCE_ROOT && import_top_file.nil?
+                return source_import_dir(top: import_top)
+              end
 
+              build_import_dir(build_cache_root: build_cache_root, reference_root: reference_root,
+                               import_top: import_top, import_top_file: import_top_file,
+                               fast_boot: fast_boot, importer_class: importer_class)
+            end
+
+            def load_component_class(top: 'S1Top', import_top: nil, **options)
+              resolved_import_dir = component_dir(import_top: import_top || default_import_top(top), **options)
               namespace = load_tree!(import_dir: resolved_import_dir)
               component = namespace.const_get(top.to_s, false)
               yield resolved_import_dir if block_given?
@@ -61,7 +62,7 @@ module RHDL
                                  reference_root: DEFAULT_REFERENCE_ROOT,
                                  import_top: DEFAULT_IMPORT_TOP,
                                  import_top_file: nil,
-                                 fast_boot: false,
+                                 fast_boot: true,
                                  patches_dir: nil,
                                  importer_class: Import::SystemImporter)
               resolved_reference_root = File.expand_path(reference_root)
@@ -77,29 +78,33 @@ module RHDL
               return build_dir if import_tree_ready?(build_dir)
 
               FileUtils.mkdir_p(File.expand_path(build_cache_root))
-              # The report uses absolute paths, so build in the final directory.
               # Other processes can reuse the tree only after a successful import.
               File.open("#{build_dir}.lock", 'a') do |lock|
                 lock.flock(File::LOCK_EX)
                 return build_dir if import_tree_ready?(build_dir)
 
-                importer = importer_class.new(
-                  reference_root: resolved_reference_root,
-                  top: import_top,
-                  top_file: resolved_top_file,
-                  output_dir: build_dir,
-                  keep_workspace: false,
-                  clean_output: true,
-                  strict: true,
-                  patches_dir: resolved_patches_dir,
-                  emit_runtime_json: false,
-                  progress: ->(_message) {}
-                )
-                result = importer.run
-                unless result.success?
-                  raise RuntimeError, "Unable to build SPARC64 import tree at #{build_dir}: #{Array(result.diagnostics).join("\n")}"
+                # A failed import must not leave a partial directory that a
+                # later run could mistake for user files or a complete cache.
+                Dir.mktmpdir('import-', File.dirname(build_dir)) do |scratch|
+                  output = File.join(scratch, 'tree')
+                  importer = importer_class.new(
+                    reference_root: resolved_reference_root,
+                    top: import_top,
+                    top_file: resolved_top_file,
+                    output_dir: output,
+                    keep_workspace: false,
+                    clean_output: false,
+                    strict: true,
+                    patches_dir: resolved_patches_dir,
+                    progress: ->(_message) {}
+                  )
+                  result = importer.run
+                  unless result.success?
+                    raise RuntimeError, "Unable to build SPARC64 import tree at #{build_dir}: #{Array(result.diagnostics).join("\n")}"
+                  end
+                  File.write(File.join(output, '.complete'), File.basename(build_dir))
+                  File.rename(output, build_dir)
                 end
-                File.write(File.join(build_dir, '.complete'), File.basename(build_dir))
               end
               build_dir
             end
@@ -121,12 +126,13 @@ module RHDL
 
             def build_digest(reference_root:, import_top:, import_top_file:, patches_dir:, patch_files:)
               shared_import_pipeline = $LOAD_PATH.flat_map do |lib|
-                Dir.glob('rhdl/{cli/tasks/import_task,codegen/circt/**/*}.rb', base: lib).map do |path|
+                Dir.glob('rhdl/{cli/tasks/import_task,codegen/circt/**/*}.{rb,py}', base: lib).map do |path|
                   File.realpath(path, lib)
                 end
               end.uniq.sort
               sources = Dir.glob(File.join(reference_root, '**/*')).select { |path| File.file?(path) }
               sources << import_top_file if File.file?(import_top_file)
+              sources.concat(Import::SourceBundle::INPUTS)
               patch_digests = Array(patch_files).map do |path|
                 [path, Digest::SHA256.file(path).hexdigest]
               end
@@ -149,12 +155,16 @@ module RHDL
             end
 
             def default_import_top(class_name)
+              return 'W1' if class_name.to_s == 'W1'
+
               class_name.to_s.split('::').last
                         .gsub(/([a-z\d])([A-Z])/, '\1_\2')
                         .downcase
             end
 
             def default_import_top_file(reference_root:, import_top:)
+              return File.join(reference_root, 'Top', 'W1.v') if import_top.to_s == 'W1'
+
               File.join(reference_root, 'os2wb', "#{import_top}.v")
             end
 

@@ -28,16 +28,6 @@ module RHDL
               patch_dir_files(patches_dir(fast_boot: fast_boot, override: override))
             end
 
-            def staged_verilog_patches_dir(fast_boot: false, override: nil)
-              return nil if override_disabled?(override)
-              return File.expand_path(override) if override
-              MINIMAL_PATCH_DIR
-            end
-
-            def staged_verilog_patch_files(fast_boot: false, override: nil)
-              patch_dir_files(staged_verilog_patches_dir(fast_boot: fast_boot, override: override))
-            end
-
             private
 
             def override_disabled?(override)

@@ -133,8 +133,12 @@ when 'ao486'
 when 'sparc64'
   check(CIRCT::Examples::SPARC64::Import::SystemImporter::DEFAULT_REFERENCE_ROOT, File.expand_path('boards/sparc64/reference'))
   File.write('W1.v', "module W1(input wire a, output wire y); assign y = a; endmodule\n")
-  importer = CIRCT::Examples::SPARC64::Import::SystemImporter.new(reference_root: '.', top_file: 'W1.v')
+  importer = CIRCT::Examples::SPARC64::Import::SystemImporter.new(reference_root: '.', top: 'W1', top_file: 'W1.v')
   check(importer.resolve_sources.fetch(:closure_modules), ['W1'])
+  check(importer.output_dir, File.expand_path('boards/sparc64/import/W1'))
+  check(importer.clean_output, false)
+  check(CIRCT::Examples::SPARC64::Integration::ImportLoader.source_import_dir,
+        File.expand_path('boards/sparc64/raised/s1_top'))
 when 'examples'
   raise 'Eagerly loaded board code' unless CIRCT::Examples.autoload?(:GameBoy)
   check(CIRCT::Examples::CPU8::CPU, RHDL::HDL::CPU::CPU)
@@ -143,7 +147,7 @@ when 'examples'
   check(CIRCT::Examples::GameBoy::Gameboy, RHDL::Examples::GameBoy::Gameboy)
   check(CIRCT::Examples::RISCV::CPU, RHDL::Examples::RISCV::CPU)
   check(CIRCT::Examples::AO486::Import::CpuImporter::DEFAULT_TOP, 'ao486')
-  check(CIRCT::Examples::SPARC64::Import::SystemImporter::DEFAULT_TOP, 'W1')
+  check(CIRCT::Examples::SPARC64::Import::SystemImporter::DEFAULT_TOP, 's1_top')
 when 'examples/import-first'
   check(CIRCT::Examples::GameBoy::Gameboy, RHDL::Examples::GameBoy::Gameboy)
   check(CIRCT::Examples::GameBoy::Import::SystemImporter::DEFAULT_TOP, 'gb')

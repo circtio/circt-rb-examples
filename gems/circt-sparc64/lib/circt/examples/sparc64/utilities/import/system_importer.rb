@@ -4,11 +4,10 @@ require 'fileutils'
 require 'open3'
 require 'shellwords'
 require 'tmpdir'
-require 'yaml'
 require 'json'
 require 'set'
-require 'rbconfig'
 require 'rhdl/examples'
+require_relative 'source_bundle'
 
 module RHDL
   module Examples
@@ -16,18 +15,18 @@ module RHDL
       module Import
         class SystemImporter
           DEFAULT_REFERENCE_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'reference')
-          DEFAULT_TOP = 'W1'
-          DEFAULT_TOP_FILE = File.join(DEFAULT_REFERENCE_ROOT, 'Top', 'W1.v')
-          DEFAULT_OUTPUT_DIR = File.join(RHDL::Examples.root, 'sparc64', 'import')
-          DEFAULT_IMPORT_STRATEGY = :mixed
-          VALID_IMPORT_STRATEGIES = %i[mixed].freeze
+          DEFAULT_TOP = 's1_top'
+          DEFAULT_TOP_FILE = File.join(DEFAULT_REFERENCE_ROOT, 'os2wb', 's1_top.v')
+          RAISED_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'raised')
+          IMPORT_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'import')
+          DEFAULT_OUTPUT_DIR = File.join(IMPORT_ROOT, DEFAULT_TOP)
           DEFAULT_HEADER_SEARCH_DIRS = [
             File.join(DEFAULT_REFERENCE_ROOT, 'T1-common', 'include')
           ].freeze
           EXCLUDED_SOURCE_PATHS = [
             File.join(DEFAULT_REFERENCE_ROOT, 'T1-common', 'srams', 'bw_r_tlb.v')
           ].freeze
-          FORCE_STUB_SOURCE_PREFIXES = [
+          BOARD_PERIPHERAL_PREFIXES = [
             File.join(DEFAULT_REFERENCE_ROOT, 'WB2ALTDDR3'),
             File.join(DEFAULT_REFERENCE_ROOT, 'NOR-flash'),
             File.join(DEFAULT_REFERENCE_ROOT, 'OC-UART'),
@@ -39,15 +38,6 @@ module RHDL
             endgenerate function endfunction task endtask initial package import
             typedef enum struct
           ].freeze
-          FAST_BOOT_PROM_IFILL_DECLARATIONS_PATTERN = /
-            wire\s+fast_boot_prom_ifill;\s*
-            wire\s+fast_boot_prom_ifill_live;\s*
-            assign\s+fast_boot_prom_ifill\s*=\s*\(pcx_packet_d\[122:118\]==5'b10000\)\s*&&\s*!pcx_req_d\[4\]\s*&&\s*
-              \(pcx_packet_d\[103:64\+5\]\s*<\s*35'h000000001\);\s*
-            assign\s+fast_boot_prom_ifill_live\s*=\s*\(pcx_packet\[122:118\]==5'b10000\)\s*&&\s*
-              \(pcx_packet\[103:64\+5\]\s*<\s*35'h000000001\);\s*
-          /mx.freeze
-
           Result = Struct.new(
             :success,
             :output_dir,
@@ -58,7 +48,6 @@ module RHDL
             :staged_include_dirs,
             :files_written,
             :manifest_path,
-            :mlir_path,
             :report_path,
             :diagnostics,
             :raise_diagnostics,
@@ -66,10 +55,6 @@ module RHDL
             :module_files_by_name,
             :module_source_relpaths,
             :staged_source_paths_by_module,
-            :strategy_requested,
-            :strategy_used,
-            :fallback_used,
-            :attempted_strategies,
             keyword_init: true
           ) do
             def success?
@@ -79,169 +64,89 @@ module RHDL
 
           attr_reader :reference_root, :top, :top_file, :output_dir, :workspace_dir, :keep_workspace,
                       :clean_output, :maintain_directory_structure, :strict, :progress_callback,
-                      :import_task_class, :import_strategy, :emit_runtime_json, :patches_dir,
-                      :force_stub_hierarchy_sources
+                      :patches_dir
 
           def initialize(reference_root: DEFAULT_REFERENCE_ROOT,
                          top: DEFAULT_TOP,
-                         top_file: DEFAULT_TOP_FILE,
-                         output_dir: DEFAULT_OUTPUT_DIR,
+                         top_file: nil,
+                         output_dir: nil,
                          workspace_dir: nil,
                          keep_workspace: false,
-                         clean_output: true,
+                         clean_output: false,
                          maintain_directory_structure: true,
                          strict: true,
                          progress: nil,
-                         import_task_class: nil,
-                         import_strategy: DEFAULT_IMPORT_STRATEGY,
-                         patches_dir: nil,
-                         force_stub_hierarchy_sources: true,
-                         emit_runtime_json: false)
+                         patches_dir: nil)
             @reference_root = File.expand_path(reference_root)
             @top = top.to_s
-            @top_file = File.expand_path(top_file)
-            @output_dir = File.expand_path(output_dir)
+            raise ArgumentError, "Unsupported SPARC64 top #{@top.inspect}" unless %w[W1 s1_top].include?(@top)
+
+            default_file = @top == 's1_top' ? 'os2wb/s1_top.v' : 'Top/W1.v'
+            @top_file = File.expand_path(top_file || File.join(@reference_root, default_file))
+            @output_dir = File.expand_path(output_dir || File.join(IMPORT_ROOT, @top))
             @workspace_dir = workspace_dir && File.expand_path(workspace_dir)
             @keep_workspace = keep_workspace
             @clean_output = clean_output
             @maintain_directory_structure = maintain_directory_structure
             @strict = strict
             @progress_callback = progress
-            @import_task_class = import_task_class
-            @import_strategy = normalize_strategy(import_strategy)
             @patches_dir = normalize_patches_dir(patches_dir)
-            @force_stub_hierarchy_sources = !!force_stub_hierarchy_sources
-            @emit_runtime_json = !!emit_runtime_json
             @resolved_include_cache = {}
             @prepared_reference_root = nil
             @prepared_top_file = nil
           end
 
           def run
-            diagnostics = []
-            raise_diagnostics = []
-            workspace = workspace_dir || Dir.mktmpdir('rhdl_sparc64_import')
-            temp_workspace = workspace if workspace_dir.nil?
+            require 'circt/raise'
 
-            emit_progress('resolve mixed sources from reference tree')
-            resolved = resolve_sources(workspace: workspace)
-            module_source_relpaths = resolved.fetch(:module_source_relpaths)
-            module_files_by_name = resolved.fetch(:module_files_by_name)
-            closure_modules = resolved.fetch(:closure_modules)
-
-            emit_progress("prepare output directory: #{output_dir}")
-            prepare_output_dir!
-
-            emit_progress('write staged import source')
-            source_bundle = write_import_source_bundle(workspace: workspace, resolved: resolved)
-            report_path = File.join(output_dir, 'import_report.json')
-            requested_mlir_path = File.join(output_dir, '.mixed_import', "#{top}.core.mlir")
-
-            emit_progress('run import strategy: verilog')
-            import_result = run_import_task(
-              mode: :verilog,
-              mlir_path: requested_mlir_path,
-              report_path: report_path,
-              input_path: source_bundle.fetch(:input_path),
-              extra_tool_args: source_bundle.fetch(:tool_args)
-            )
-
-            diagnostics.concat(Array(import_result[:diagnostics]))
-            raise_diagnostics.concat(Array(import_result[:raise_diagnostics]))
-
-            if import_result[:success]
-              files_written = import_result[:files_written]
-              if maintain_directory_structure
-                emit_progress('remap output to source directory layout')
-                files_written = remap_output_layout(
-                  files_written: files_written,
-                  module_source_relpaths: module_source_relpaths,
-                  diagnostics: diagnostics
-                )
-              end
-
-              emit_normalized_core_mlir!(report_path: report_path, diagnostics: diagnostics) if emit_normalized_core_mlir?
-
-              report = read_report(report_path)
-              artifacts = report.fetch('artifacts', {})
-              return Result.new(
-                success: true,
-                output_dir: output_dir,
-                workspace: workspace,
-                staged_root: source_bundle.fetch(:staged_root),
-                staged_top_file: source_bundle.fetch(:staged_top_file),
-                include_dirs: resolved.fetch(:include_dirs),
-                staged_include_dirs: source_bundle.fetch(:staged_include_dirs),
-                files_written: files_written,
-                manifest_path: source_bundle.fetch(:input_path),
-                mlir_path: artifacts['core_mlir_path'] || requested_mlir_path,
-                report_path: report_path,
-                diagnostics: diagnostics,
-                raise_diagnostics: raise_diagnostics,
-                closure_modules: closure_modules,
-                module_files_by_name: module_files_by_name,
-                module_source_relpaths: module_source_relpaths,
-                staged_source_paths_by_module: source_bundle.fetch(:staged_source_paths_by_module),
-                strategy_requested: import_strategy,
-                strategy_used: :mixed,
-                fallback_used: false,
-                attempted_strategies: [:mixed]
-              )
+            previous_output_entries!
+            if workspace_dir && Dir.exist?(workspace_dir) && !Dir.empty?(workspace_dir)
+              raise ArgumentError, 'SPARC64 workspace must be a new or empty directory'
             end
 
-            Result.new(
-              success: false,
-              output_dir: output_dir,
-              workspace: workspace,
-              staged_root: source_bundle[:staged_root],
-              staged_top_file: source_bundle[:staged_top_file],
-              include_dirs: resolved.fetch(:include_dirs),
-              staged_include_dirs: source_bundle.fetch(:staged_include_dirs, []),
-              files_written: [],
-              manifest_path: source_bundle.fetch(:input_path),
-              mlir_path: nil,
-              report_path: report_path,
-              diagnostics: diagnostics,
-              raise_diagnostics: raise_diagnostics,
-              closure_modules: closure_modules,
-              module_files_by_name: module_files_by_name,
-              module_source_relpaths: module_source_relpaths,
-              staged_source_paths_by_module: source_bundle.fetch(:staged_source_paths_by_module, {}),
-              strategy_requested: import_strategy,
-              strategy_used: nil,
-              fallback_used: false,
-              attempted_strategies: [:mixed]
+            workspace = workspace_dir || Dir.mktmpdir('circt_sparc64_import')
+            emit_progress("resolve #{top} and stage Verilog")
+            resolved = resolve_sources(workspace: workspace)
+            bundle = write_import_source_bundle(workspace: workspace, resolved: resolved)
+            result = Result.new(
+              success: false, workspace: workspace, output_dir: output_dir, files_written: [],
+              diagnostics: [], raise_diagnostics: [], staged_root: bundle.fetch(:staged_root),
+              staged_top_file: bundle.fetch(:staged_top_file), include_dirs: resolved.fetch(:include_dirs),
+              staged_include_dirs: bundle.fetch(:staged_include_dirs), closure_modules: resolved.fetch(:closure_modules),
+              module_files_by_name: resolved.fetch(:module_files_by_name),
+              module_source_relpaths: resolved.fetch(:module_source_relpaths),
+              staged_source_paths_by_module: bundle.fetch(:staged_source_paths_by_module)
             )
+
+            emit_progress('read Slang and CIRCT Moore source information')
+            report = ::CIRCT::Import.from_source(
+              bundle.fetch(:input_path), frontend: :verilog, top: top,
+              include_dirs: bundle.fetch(:staged_include_dirs), defines: bundle.fetch(:defines),
+              bindings: bundle.fetch(:bindings), source_root: bundle.fetch(:staged_root)
+            )
+            result.diagnostics = report.diagnostics.map(&:message)
+            return result unless report.success?
+
+            emit_progress("raise editable Ruby for #{top}")
+            Dir.mktmpdir('raise', workspace) do |scratch|
+              raised = ::CIRCT::Raise.to_dsl(report, out_dir: scratch, strict: strict)
+              result.raise_diagnostics = raised.diagnostics
+              return result unless raised.success?
+
+              publish_source!(result, report, raised, bundle)
+            end
+            result
           rescue StandardError, SystemStackError => e
-            diagnostics << e.message
-            Result.new(
-              success: false,
-              output_dir: output_dir,
-              workspace: workspace_dir,
-              staged_root: nil,
-              staged_top_file: nil,
-              include_dirs: [],
-              staged_include_dirs: [],
-              files_written: [],
-              manifest_path: nil,
-              mlir_path: nil,
-              report_path: nil,
-              diagnostics: diagnostics,
-              raise_diagnostics: raise_diagnostics,
-              closure_modules: [],
-              module_files_by_name: {},
-              module_source_relpaths: {},
-              staged_source_paths_by_module: {},
-              strategy_requested: import_strategy,
-              strategy_used: nil,
-              fallback_used: false,
-              attempted_strategies: [:mixed]
-            )
+            result ||= Result.new(success: false, output_dir: output_dir, workspace: workspace_dir, files_written: [],
+                                  diagnostics: [], raise_diagnostics: [])
+            result.diagnostics << e.message
+            result
           ensure
-            FileUtils.rm_rf(temp_workspace) if defined?(temp_workspace) && temp_workspace && !keep_workspace
+            FileUtils.rm_rf(workspace) if workspace && !workspace_dir && !keep_workspace
           end
 
           def resolve_sources(workspace: nil)
+            validate_workspace!(workspace) if workspace
             prepare_import_source_tree!(workspace) if patches_dir
             validate_source_inputs!
 
@@ -257,11 +162,10 @@ module RHDL
 
             graph = module_reference_graph(all_module_files)
             module_files = ordered_module_paths(top, graph, module_paths)
-            closure_modules = module_closure(top, graph).select { |name| module_paths.key?(name) }
             top_path = File.expand_path(active_top_file)
-            if force_stub_hierarchy_sources
+            if top == 'W1'
               module_files.reject! do |path|
-                File.expand_path(path) != top_path && force_stubbed_hierarchy_source?(path)
+                File.expand_path(path) != top_path && board_peripheral_source?(path)
               end
             end
             module_files << top_path if File.file?(top_path)
@@ -284,41 +188,55 @@ module RHDL
             }
           end
 
-          def write_import_source_bundle(workspace:, resolved: nil)
+          def write_import_source_bundle(workspace:, resolved: nil, reference: false)
+            validate_workspace!(workspace) if resolved
+            require_new_stage!(File.expand_path('source_rtl', workspace))
             resolved ||= resolve_sources(workspace: workspace)
-            staged = stage_sources(workspace: workspace, resolved: resolved)
-            support_stub_path = write_hierarchy_support_stubs(
-              staged_root: staged.fetch(:staged_root),
-              staged_module_files: staged.fetch(:files).map { |entry| entry.fetch(:path) },
-              top_file: staged.fetch(:top_file)
-            )
-            staged_module_files = staged.fetch(:files).map { |entry| entry.fetch(:path) }
-            extra_source_files = staged_module_files.reject { |path| File.expand_path(path) == File.expand_path(staged.fetch(:top_file)) }
-
-            {
-              input_path: staged.fetch(:top_file),
-              staged_root: staged.fetch(:staged_root),
-              staged_top_file: staged.fetch(:top_file),
-              include_dirs: resolved.fetch(:include_dirs),
-              staged_include_dirs: staged.fetch(:include_dirs),
-              staged_source_paths_by_module: resolved.fetch(:module_source_relpaths).each_with_object({}) do |(name, relpath), acc|
-                next unless resolved.fetch(:module_files_by_name).key?(name)
-
-                acc[name] = File.join(staged.fetch(:staged_root), relpath)
-              end,
-              tool_args: staged.fetch(:include_dirs).map { |dir| "-I#{dir}" } +
-                ['-DFPGA_SYN', '-DNO_SCAN', support_stub_path, *extra_source_files]
-            }
+            bundle = SourceBundle.new(reference_root: reference_root, active_root: active_reference_root,
+                                      patches: patches_dir ? patch_series_files(patches_dir) : [],
+                                      reference: reference)
+            bundle.stage(workspace, resolved, header_dependency_paths(resolved.fetch(:module_files)))
           end
 
           private
 
-          def normalize_strategy(value)
-            strategy = value.to_sym
-            return strategy if VALID_IMPORT_STRATEGIES.include?(strategy)
+          # Only publish after every source has been raised. The original RTL,
+          # Moore assembly and scratch paths do not belong to the runtime tree.
+          def publish_source!(result, report, raised, bundle)
+            modules = report.metadata.fetch('modules')
+            raise ArgumentError, "Missing #{top} source module" unless modules.key?(top)
 
-            raise ArgumentError,
-                  "Unknown import_strategy #{value.inspect}. Expected one of: #{VALID_IMPORT_STRATEGIES.join(', ')}"
+            files = modules.to_h do |name, info|
+              basename = "#{::CIRCT::Raise.underscore(name)}.rb"
+              dir = maintain_directory_structure ? File.dirname(info.fetch('source')) : '.'
+              relative = dir == '.' ? basename : File.join(dir, basename)
+              target = File.expand_path(relative, output_dir)
+              raise ArgumentError, "Invalid Ruby source path #{relative}" unless target.start_with?("#{output_dir}/")
+
+              [basename, relative]
+            end
+            written = raised.files_written.map { |path| File.basename(path) }.sort
+            unless written == files.keys.sort && files.size == modules.size
+              raise ArgumentError, 'SPARC64 module/file mismatch while raising Ruby'
+            end
+
+            metadata = {
+              success: true, top: top, strict: strict, source_import: report.metadata,
+              provenance: bundle.fetch(:provenance), raised_files: files.values.sort,
+              import_diagnostics: result.diagnostics, raise_diagnostics: raised.diagnostics.map(&:message)
+            }
+            prepare_output_dir!
+            result.files_written = raised.files_written.map do |path|
+              target = File.join(output_dir, files.fetch(File.basename(path)))
+              FileUtils.mkdir_p(File.dirname(target))
+              FileUtils.cp(path, target)
+              target
+            end.sort
+            result.manifest_path = File.join(output_dir, 'source_manifest.json')
+            result.report_path = File.join(output_dir, 'import_report.json')
+            FileUtils.cp(bundle.fetch(:manifest_path), result.manifest_path)
+            File.write(result.report_path, JSON.pretty_generate(metadata) + "\n")
+            result.success = true
           end
 
           def emit_progress(message)
@@ -355,9 +273,9 @@ module RHDL
             %w[.v .sv .vh].include?(File.extname(path).downcase)
           end
 
-          def force_stubbed_hierarchy_source?(path)
+          def board_peripheral_source?(path)
             absolute = File.expand_path(path)
-            force_stub_source_prefixes.any? do |prefix|
+            board_peripheral_prefixes.any? do |prefix|
               absolute.start_with?("#{File.expand_path(prefix)}/")
             end
           end
@@ -400,177 +318,7 @@ module RHDL
             include_dirs.to_a.sort
           end
 
-          def stage_sources(workspace:, resolved:)
-            staged_root = File.join(workspace, 'mixed_sources')
-            FileUtils.mkdir_p(staged_root)
-
-            paths_to_stage = resolved.fetch(:module_files)
-              .concat(header_dependency_paths(resolved.fetch(:module_files)))
-              .push(File.expand_path(active_top_file))
-              .uniq
-
-            paths_to_stage.each do |path|
-              staged_path = staged_path_for_source(path, staged_root: staged_root)
-              FileUtils.mkdir_p(File.dirname(staged_path))
-              File.write(staged_path, normalize_verilog_for_import(File.read(path), source_path: path))
-            end
-
-            {
-              staged_root: staged_root,
-              top_file: staged_path_for_source(active_top_file, staged_root: staged_root),
-              files: resolved.fetch(:files).map do |entry|
-                {
-                  path: staged_path_for_source(entry.fetch(:path), staged_root: staged_root),
-                  language: entry.fetch(:language),
-                  library: entry[:library]
-                }
-              end,
-              include_dirs: resolved.fetch(:include_dirs).map { |dir| staged_path_for_source(dir, staged_root: staged_root) }.uniq.sort
-            }
-          end
-
-	          def write_hierarchy_support_stubs(staged_root:, staged_module_files:, top_file:)
-	            path = File.join(staged_root, '__rhdl_sparc64_hierarchy_stubs.v')
-	            ordered_names = module_index(staged_module_files).keys.to_set
-	            module_ports = Hash.new { |h, k| h[k] = [] }
-
-            Array(staged_module_files).each do |source_path|
-              text = strip_comments(File.read(source_path))
-              text.scan(/^\s*([A-Za-z_][A-Za-z0-9_$]*)\s*(?:#\s*(?:\([^;]*?\)|\d+))?\s+([A-Za-z_][A-Za-z0-9_$]*)\s*\((.*?)\)\s*;/m) do |target, _instance_name, connection_text|
-                next if target == top
-                next if INSTANCE_KEYWORDS.include?(target)
-                next if target == 'endcase'
-                next if ordered_names.include?(target)
-
-                named_ports = connection_text.scan(/\.\s*([A-Za-z_][A-Za-z0-9_$]*)\s*\(/).flatten.uniq
-                ports = if named_ports.empty?
-                          positional = connection_text.split(',').map(&:strip).reject(&:empty?)
-                          positional.each_index.map { |idx| "p#{idx}" }
-                        else
-                          named_ports
-                        end
-                module_ports[target].concat(ports)
-              end
-            end
-
-	            body = +"`timescale 1ns / 1ps\n\n"
-	            module_ports.keys.sort.each do |mod_name|
-	              ports = module_ports.fetch(mod_name).uniq
-	              custom_body = hierarchy_support_stub_body(mod_name, ports)
-	              if custom_body
-	                body << custom_body
-	                body << "\n\n"
-	                next
-	              end
-
-	              body << "module #{mod_name}(#{ports.join(', ')});\n"
-	              ports.each { |port| body << "  input #{port};\n" }
-	              body << "endmodule\n\n"
-	            end
-
-	            File.write(path, body)
-	            path
-	          end
-
-	          def hierarchy_support_stub_body(mod_name, _ports)
-	            case mod_name
-	            when 'pcx_fifo'
-	              <<~VERILOG
-	                module pcx_fifo(aclr, clock, data, rdreq, wrreq, empty, q);
-	                  input aclr;
-	                  input clock;
-	                  input [129:0] data;
-	                  input rdreq;
-	                  input wrreq;
-	                  output empty;
-	                  output [129:0] q;
-
-	                  reg [123:0] payload0;
-	                  reg [123:0] payload1;
-	                  reg [123:0] payload2;
-	                  reg [123:0] payload3;
-	                  reg [5:0] meta0;
-	                  reg [5:0] meta1;
-	                  reg [5:0] meta2;
-	                  reg [5:0] meta3;
-	                  reg [1:0] rd_ptr;
-	                  reg [1:0] wr_ptr;
-	                  reg [2:0] count;
-	                  reg [123:0] q_payload;
-	                  reg [5:0] q_meta;
-
-	                  wire read_now;
-	                  wire write_now;
-
-	                  assign read_now = rdreq && (count != 0);
-	                  assign write_now = wrreq && (read_now || (count < 4));
-	                  assign empty = (count == 0);
-	                  assign q = empty ? 130'b0 : {q_meta, q_payload};
-
-	                  always @(*) begin
-	                    case (rd_ptr)
-	                    2'b00: begin
-	                      q_meta = meta0;
-	                      q_payload = payload0;
-	                    end
-	                    2'b01: begin
-	                      q_meta = meta1;
-	                      q_payload = payload1;
-	                    end
-	                    2'b10: begin
-	                      q_meta = meta2;
-	                      q_payload = payload2;
-	                    end
-	                    default: begin
-	                      q_meta = meta3;
-	                      q_payload = payload3;
-	                    end
-	                    endcase
-	                  end
-
-	                  always @(posedge clock or posedge aclr) begin
-	                    if (aclr) begin
-	                      rd_ptr <= 2'b00;
-	                      wr_ptr <= 2'b00;
-	                      count <= 3'b000;
-	                    end else begin
-	                      if (write_now) begin
-	                        case (wr_ptr)
-	                        2'b00: begin
-	                          meta0 <= data[129:124];
-	                          payload0 <= data[123:0];
-	                        end
-	                        2'b01: begin
-	                          meta1 <= data[129:124];
-	                          payload1 <= data[123:0];
-	                        end
-	                        2'b10: begin
-	                          meta2 <= data[129:124];
-	                          payload2 <= data[123:0];
-	                        end
-	                        default: begin
-	                          meta3 <= data[129:124];
-	                          payload3 <= data[123:0];
-	                        end
-	                        endcase
-	                        wr_ptr <= wr_ptr + 2'b01;
-	                      end
-	                      if (read_now) begin
-	                        rd_ptr <= rd_ptr + 2'b01;
-	                      end
-	                      case ({write_now, read_now})
-	                      2'b10: count <= count + 3'b001;
-	                      2'b01: count <= count - 3'b001;
-	                      default: count <= count;
-	                      endcase
-	                    end
-	                  end
-	                endmodule
-	              VERILOG
-		            end
-	          end
-
-	          def header_dependency_paths(files)
+          def header_dependency_paths(files)
             queue = Array(files).map { |path| File.expand_path(path) }
             visited = Set.new
             headers = Set.new
@@ -598,355 +346,6 @@ module RHDL
             headers.to_a.sort
           end
 
-          def staged_path_for_source(path, staged_root:)
-            File.join(staged_root, source_relative_path(path))
-          end
-
-          def normalize_verilog_for_import(content, source_path:)
-            text = content.dup
-            text.gsub!(/\bassign\s+#\s*\d+\s+/, 'assign ')
-            text.gsub!(/<=\s*#\s*\d+\s*/, '<= ')
-            text.gsub!(/=\s*#\s*\d+\s*/, '= ')
-            text.gsub!(/\b([A-Za-z_][A-Za-z0-9_$]*)\s+#\s*(\d+)\s+([A-Za-z_][A-Za-z0-9_$]*)\s*\(/, '\1 #(\2) \3(')
-            text.gsub!(/^\s*\$constraint\b.*$/, '')
-            text.gsub!(%r{//\s*synopsys translate_off.*?//\s*synopsys translate_on\s*}m, '')
-            text.gsub!(/\bdo\b/, 'dout')
-            text.gsub!(/,\s*\);\s*$/, "\n);")
-
-            case File.basename(source_path).downcase
-            when 'w1.v'
-              text.gsub!(/\binout\b/, 'input')
-              text.sub!(/reg \[223:0\] ILA_DATA;.*?endmodule/m, "endmodule\n")
-            when 'os2wb.v'
-              declarations = <<~DECL
-                reg fifo_rd;
-                wire [123:0] pcx_packet;
-                assign pcx_packet=pcx_data_fifo[123:0];
-
-              DECL
-              text = strip_hoisted_os2wb_declarations(text, :os2wb)
-              text.sub!(/pcx_fifo pcx_fifo_inst\(/, "#{declarations}pcx_fifo pcx_fifo_inst(")
-              text = ensure_fast_boot_prom_ifill_defined(text, source_path, :os2wb)
-            when 'os2wb_dual.v'
-              text.gsub!(/\.ready\(ready\),(\s*\/\/[^\n]*\n\s*)\);/, '.ready(ready)\1);')
-              declarations = <<~DECL
-                reg fifo_rd;
-                reg fifo_rd1;
-                reg cpu;
-                reg cpu2;
-                wire [123:0] pcx_packet;
-                assign pcx_packet=cpu ? pcx1_data_fifo[123:0]:pcx_data_fifo[123:0];
-
-              DECL
-              text = strip_hoisted_os2wb_declarations(text, :os2wb_dual)
-              text.sub!(/pcx_fifo pcx_fifo_inst\(/, "#{declarations}pcx_fifo pcx_fifo_inst(")
-              text = ensure_fast_boot_prom_ifill_defined(text, source_path, :os2wb_dual)
-            when 'lsu_qctl1.v'
-              text.sub!(
-                /assign\s+pcx_pkt_src_sel_tmp\[2\]\s*=\s*~\|\{pcx_pkt_src_sel\[3\],\s*pcx_pkt_src_sel\[1:0\]\};/,
-                'assign pcx_pkt_src_sel_tmp[2] = ~rst_tri_en & ~|{pcx_pkt_src_sel_tmp[3], pcx_pkt_src_sel_tmp[1], pcx_pkt_src_sel_tmp[0]};'
-              )
-              text.sub!(
-                /assign\s+fwd_int_fp_pcx_mx_sel_tmp\[0\]\s*=\s*~fwd_int_fp_pcx_mx_sel\[1\]\s*&\s*~fwd_int_fp_pcx_mx_sel\[2\];/,
-                'assign fwd_int_fp_pcx_mx_sel_tmp[0] = ~rst_tri_en & ~fwd_int_fp_pcx_mx_sel_tmp[1] & ~fwd_int_fp_pcx_mx_sel_tmp[2];'
-              )
-              text = ensure_lsu_imiss_ack_staging(text)
-            when 'lsu.v'
-              text = ensure_lsu_imiss_ack_wiring(text)
-            when 'bw_r_rf32x152b.v'
-              # The FPGA model uses a blocking write in a separate posedge
-              # block. Verilator observes the new word on a collision, while
-              # seq.firmem leaves read-during-write undefined. Make the
-              # forwarding path explicit before inferring the memory.
-              text.sub!('dfq_mem[wr_adr] = din;', 'dfq_mem[wr_adr] <= din;')
-              text.sub!('dout[151:0] <= dfq_mem[rd_adr[4:0]];',
-                        'dout[151:0] <= (wr_vld && wr_adr == rd_adr) ? din : dfq_mem[rd_adr[4:0]];')
-            when 'bw_r_tlb_fpga.v'
-              text = elaborate_tlb_comparators(text)
-            when 'bw_r_irf.v'
-              text = preprocess_irf_source_variants(text)
-            when 'bw_r_irf_register.v'
-              text = preprocess_irf_source_variants(text)
-              text = ensure_verilator_public_flat_irf_registers(text)
-            when 'sparc_ifu_milfsm.v'
-              text.gsub!(/`CMP_CLK_PERIOD/, '1333')
-            when 'sparc_exu_alu.v'
-              text.gsub!(/\bsparc_exu_alulogic\s+logic\s*\(/, 'sparc_exu_alulogic logic_inst(')
-            when 'sparc_tlu_dec64.v'
-              text.sub!(
-                /reg\s+\[63:0\]\s+out\s*;\s*integer\s+\w+\s*;\s*always\s*@\s*\(in\)\s*begin.*?end\s*end\s*/m,
-                "assign out[63:0] = (64'h1 << in[5:0]);\n"
-              )
-            when 'sparc_tlu_penc64.v'
-              text.sub!(
-                /reg\s+\[5:0\]\s+out\s*;\s*integer\s+\w+\s*;\s*always\s*@\s*\(in\)\s*begin.*?end\s*end\s*/m,
-                "assign out[5:0] = #{priority_encoder_chain(width: 64, input_signal: 'in', output_width: 6)};\n"
-              )
-            when 'lsu_dc_parity_gen.v'
-              text.sub!(
-                /reg\s+\[NUM\s*-\s*1\s*:\s*0\]\s+parity\b.*?assign\s+parity_out\[NUM\s*-\s*1\s*:\s*0\]\s*=\s*parity\[NUM\s*-\s*1\s*:\s*0\]\s*;\s*/m,
-                <<~VERILOG
-                  genvar parity_idx;
-                  generate
-                    for (parity_idx = 0; parity_idx < NUM; parity_idx = parity_idx + 1) begin : rhdl_parity_gen
-                      assign parity_out[parity_idx] = ^data_in[(WIDTH * (parity_idx + 1)) - 1:WIDTH * parity_idx];
-                    end
-                  endgenerate
-                VERILOG
-              )
-            when 'sparc_ffu_ctl_visctl.v'
-              text.gsub!(/\blogic\b/, 'logic_op')
-            when 'spu_mactl.v'
-              text.sub!(
-                /wire spu_lsu_unc_error_w = (.*?);\s*$/m,
-                "assign spu_lsu_unc_error_w = \\1;\n"
-              )
-            when 'tlu.h'
-              text.sub!(
-                /`define INT_THR_HI\s+12\s*?\n`define INT_VEC_HI 5\s*?\n`define INT_VEC_LO 0\s*?\n`define INT_THR_HI\s+12\s*?\n`define INT_THR_LO\s+8\s*?\n/,
-                <<~DEFS
-                  `ifndef INT_VEC_HI
-                  `define INT_VEC_HI 5
-                  `endif
-                  `ifndef INT_VEC_LO
-                  `define INT_VEC_LO 0
-                  `endif
-                  `ifndef INT_THR_HI
-                  `define INT_THR_HI 12
-                  `endif
-                  `ifndef INT_THR_LO
-                  `define INT_THR_LO 8
-                  `endif
-                DEFS
-              )
-            end
-
-            text
-          end
-
-          def strip_hoisted_os2wb_declarations(text, source_variant)
-            case source_variant
-            when :os2wb
-              text.sub!(
-                Regexp.new(
-                  "reg\\s+fifo_rd;\\s*" \
-                  "wire\\s+\\[123:0\\]\\s+pcx_packet;\\s*" \
-                  "assign\\s+pcx_packet=pcx_data_fifo\\[123:0\\];\\s*" \
-                  "(?:#{FAST_BOOT_PROM_IFILL_DECLARATIONS_PATTERN.source})?",
-                  Regexp::MULTILINE | Regexp::EXTENDED
-                ),
-                ''
-              )
-            when :os2wb_dual
-              [
-                Regexp.new(
-                  "reg\\s+fifo_rd;\\s*" \
-                  "reg\\s+fifo_rd1;\\s*" \
-                  "reg\\s+cpu;\\s*" \
-                  "reg\\s+cpu2;\\s*" \
-                  "wire\\s+\\[123:0\\]\\s+pcx_packet;\\s*" \
-                  "assign\\s+pcx_packet=cpu\\s+\\?\\s+pcx1_data_fifo\\[123:0\\]:pcx_data_fifo\\[123:0\\];\\s*" \
-                  "(?:#{FAST_BOOT_PROM_IFILL_DECLARATIONS_PATTERN.source})?",
-                  Regexp::MULTILINE | Regexp::EXTENDED
-                ),
-                Regexp.new(
-                  "reg\\s+fifo_rd;\\s*" \
-                  "reg\\s+fifo_rd1;\\s*" \
-                  "wire\\s+\\[123:0\\]\\s+pcx_packet;\\s*" \
-                  "assign\\s+pcx_packet=cpu\\s+\\?\\s+pcx1_data_fifo\\[123:0\\]:pcx_data_fifo\\[123:0\\];\\s*" \
-                  "(?:#{FAST_BOOT_PROM_IFILL_DECLARATIONS_PATTERN.source})?" \
-                  "reg\\s+cpu;\\s*" \
-                  "reg\\s+cpu2;\\s*",
-                  Regexp::MULTILINE | Regexp::EXTENDED
-                )
-              ].each do |pattern|
-                text.sub!(pattern, '')
-              end
-            end
-
-            text
-          end
-
-          def ensure_fast_boot_prom_ifill_defined(text, source_path, source_variant)
-            return text unless text.include?('fast_boot_prom_ifill')
-            return text if text.include?('wire        fast_boot_prom_ifill;') || text.include?('wire fast_boot_prom_ifill;')
-
-            fast_boot_block = fast_boot_prom_ifill_snippet(source_path, source_variant)
-            return text unless fast_boot_block
-            selector = fast_boot_prom_ifill_selector[source_variant]
-            return text unless selector
-            return text unless text.sub!(selector, "\\0\n#{fast_boot_block}")
-
-            text
-          end
-
-          def fast_boot_prom_ifill_snippet(_source_path, source_variant)
-            return nil unless %i[os2wb os2wb_dual].include?(source_variant)
-
-            <<~DECL
-              wire        fast_boot_prom_ifill;
-              wire        fast_boot_prom_ifill_live;
-              assign fast_boot_prom_ifill = (pcx_packet_d[122:118]==5'b10000) && !pcx_req_d[4] &&
-                                            (pcx_packet_d[103:64+5] < 35'h000000001);
-              assign fast_boot_prom_ifill_live = (pcx_packet[122:118]==5'b10000) &&
-                                               (pcx_packet[103:64+5] < 35'h000000001);
-
-            DECL
-          end
-
-          def fast_boot_prom_ifill_selector
-            {
-              os2wb: /wire \[123:0\] pcx_packet;\s*assign pcx_packet=pcx_data_fifo\[123:0\];/,
-              os2wb_dual: /wire \[123:0\] pcx_packet;\s*assign pcx_packet=cpu \? pcx1_data_fifo\[123:0\]:pcx_data_fifo\[123:0\];/
-            }
-          end
-
-          def ensure_lsu_imiss_ack_staging(text)
-            unless text.include?('ifu_lsu_pcxpkt_e_b49')
-              text.sub!(
-                'lsu_ld_inst_vld_g, asi_internal_m, ifu_lsu_pcxpkt_e_b50, ',
-                'lsu_ld_inst_vld_g, asi_internal_m, ifu_lsu_pcxpkt_e_b49, ifu_lsu_pcxpkt_e_b50, '
-              )
-              text.sub!(
-                "input\t\t\tasi_internal_m ;\n\ninput\t\t\tifu_lsu_pcxpkt_e_b50 ;\n",
-                "input\t\t\tasi_internal_m ;\n\ninput\t\t\tifu_lsu_pcxpkt_e_b49 ;\ninput\t\t\tifu_lsu_pcxpkt_e_b50 ;\n"
-              )
-            end
-
-            text.sub!(
-              'assign	lsu_ifu_pcxpkt_ack_d = imiss_pcx_rq_sel_d2 & ~pcx_req_squash_d1 ;',
-              'assign	lsu_ifu_pcxpkt_ack_d = imiss_pcx_rq_sel_d2 & ~pcx_req_squash_d1 ;  // Keep real LSU acceptance timing for fast boot'
-            )
-
-            text
-          end
-
-          def ensure_lsu_imiss_ack_wiring(text)
-            return text if text.include?('.ifu_lsu_pcxpkt_e_b49   (ifu_lsu_pcxpkt_e[49]),') &&
-                           text.include?('.ifu_lsu_pcxpkt_e_b49 (ifu_lsu_pcxpkt_e[49]),  // Templated')
-
-            text.sub!(
-              ".lsu_ldst_va_m          (lsu_ldst_va_m_buf[7:6]),\n                .ifu_lsu_pcxpkt_e_b50   (ifu_lsu_pcxpkt_e[50]),",
-              ".lsu_ldst_va_m          (lsu_ldst_va_m_buf[7:6]),\n                .ifu_lsu_pcxpkt_e_b49   (ifu_lsu_pcxpkt_e[49]),\n                .ifu_lsu_pcxpkt_e_b50   (ifu_lsu_pcxpkt_e[50]),"
-            )
-            text.gsub!(
-              ".asi_internal_m       (asi_internal_m),\n                  .ifu_lsu_pcxpkt_e_b50 (ifu_lsu_pcxpkt_e[50]),  // Templated",
-              ".asi_internal_m       (asi_internal_m),\n                  .ifu_lsu_pcxpkt_e_b49 (ifu_lsu_pcxpkt_e[49]),  // Templated\n                  .ifu_lsu_pcxpkt_e_b50 (ifu_lsu_pcxpkt_e[50]),  // Templated"
-            )
-
-            text
-          end
-
-          def ensure_verilator_public_flat_irf_registers(text)
-            text.sub!(
-              /reg\s*\[71:0\]\s*reg_th0,\s*reg_th1,\s*reg_th2,\s*reg_th3;\s*/,
-              <<~REGS
-                reg\t[71:0]\treg_th0 /* verilator public_flat_rw */;
-                reg\t[71:0]\treg_th1 /* verilator public_flat_rw */;
-                reg\t[71:0]\treg_th2 /* verilator public_flat_rw */;
-                reg\t[71:0]\treg_th3 /* verilator public_flat_rw */;
-
-              REGS
-            )
-
-            text
-          end
-
-          # The CAM compares every tag in parallel. With a procedural loop,
-          # firtool-1.143.0 hoists a seq.firmem read out of its index's region.
-          # Use a generate loop to give each comparator a constant read port.
-          def elaborate_tlb_comparators(text)
-            read = text.index(/tag\[58:0\]\s*=\s*tte_tag_ram2\[n\]/)
-            return text unless read
-
-            start = text.rindex(/\balways\s*@/, read)
-            body = text.index(/mismatch_va_b47_28\[n\]\s*=/, read)
-            finish = text.index(/\bend\s+end\s*\/\/\s*always/, read)
-            tail = text.index(/\bassign\s+demap_hit/, read)
-            unless start && body && finish && tail && body < finish && finish < tail
-              raise ArgumentError, 'Unexpected SPARC64 TLB comparator loop'
-            end
-
-            comparisons = text[body...finish].strip
-              .gsub(/(\w+)\[n\]\s*=/, 'assign \1[n] =')
-              .gsub('[n]', '[rhdl_index]')
-              .gsub(/\btag\[/, 'rhdl_tag[')
-            generated = <<~VERILOG
-              genvar rhdl_index;
-              generate
-                for (rhdl_index = 0; rhdl_index < `TLB_ENTRIES; rhdl_index = rhdl_index + 1) begin : tlb_compare
-                  wire [58:0] rhdl_tag = tte_tag_ram2[rhdl_index];
-                  #{comparisons}
-                end
-              endgenerate
-            VERILOG
-            text[0...start] + generated + text[tail..]
-          end
-
-          def preprocess_irf_source_variants(text)
-            defines = {
-              'FPGA_SYN' => true,
-              'FPGA_SYN_1THREAD' => false,
-              'FPGA_SYN_SAVE_BRAM' => false,
-              'FPGA_SYN_ALTERA' => false
-            }
-            frames = []
-            output = []
-
-            text.each_line do |line|
-              stripped = line.lstrip
-              current_active = frames.all? { |frame| frame[:active] }
-
-              case stripped
-              when /\A`define\s+([A-Za-z_][A-Za-z0-9_]*)/
-                defines[Regexp.last_match(1)] = true if current_active
-              when /\A`ifdef\s+([A-Za-z_][A-Za-z0-9_]*)/
-                name = Regexp.last_match(1)
-                cond = !!defines[name]
-                frames << { parent_active: current_active, cond_true: cond, active: current_active && cond }
-              when /\A`ifndef\s+([A-Za-z_][A-Za-z0-9_]*)/
-                name = Regexp.last_match(1)
-                cond = !defines[name]
-                frames << { parent_active: current_active, cond_true: cond, active: current_active && cond }
-              when /\A`else\b/
-                raise ArgumentError, 'unexpected `else without matching `ifdef in IRF preprocessing' if frames.empty?
-
-                frame = frames.last
-                frame[:active] = frame[:parent_active] && !frame[:cond_true]
-              when /\A`endif\b/
-                raise ArgumentError, 'unexpected `endif without matching `ifdef in IRF preprocessing' if frames.empty?
-
-                frames.pop
-              else
-                output << line if current_active
-              end
-            end
-
-            raise ArgumentError, 'unbalanced preprocessor directives in IRF preprocessing' unless frames.empty?
-
-            output.join
-          end
-
-          def priority_encoder_chain(width:, input_signal:, output_width:)
-            expr = "#{output_width}'d0"
-
-            0.upto(width - 1) do |index|
-              expr = "#{input_signal}[#{index}] ? #{output_width}'d#{index} : (#{expr})"
-            end
-
-            expr
-          end
-
-          def bytewise_parity_concat(input_signal:, groups:, group_width:)
-            parts = (0...groups).reverse_each.map do |index|
-              low = index * group_width
-              high = low + group_width - 1
-              "(^#{input_signal}[#{high}:#{low}])"
-            end
-
-            "{#{parts.join(', ')}}"
-          end
-
           def include_names(path)
             strip_comments(File.read(path)).scan(/^\s*`include\s+"([^"]+)"/).flatten.uniq
           end
@@ -964,187 +363,83 @@ module RHDL
                                                     end
           end
 
+          # Resolve an existing ancestor even when the leaf has yet to be
+          # created. An alias to the reference or editable tree is protected too.
+          def resolved_path(path)
+            return File.realpath(path) if File.exist?(path) || File.symlink?(path)
+
+            File.join(resolved_path(File.dirname(path)), File.basename(path))
+          end
+
+          def validate_workspace!(workspace)
+            target = resolved_path(File.expand_path(workspace))
+            [reference_root, RAISED_ROOT].each do |path|
+              root = resolved_path(path)
+              if target == root || target.start_with?("#{root}/")
+                raise ArgumentError, 'SPARC64 workspace must be outside the reference and editable trees'
+              end
+            end
+          end
+
+          def require_new_stage!(path)
+            return unless File.exist?(path) || File.symlink?(path)
+
+            raise ArgumentError, "SPARC64 staging path already exists: #{path}"
+          end
+
+          def validate_output_paths!
+            target = resolved_path(output_dir)
+            protected_roots = [reference_root, RAISED_ROOT, workspace_dir].compact
+            overlap = protected_roots.any? do |path|
+              root = resolved_path(path)
+              root == target || root.start_with?("#{target}/") || target.start_with?("#{root}/")
+            end
+            if overlap || File.symlink?(output_dir) || target == '/' || target == Dir.pwd || Dir.pwd.start_with?("#{target}/")
+              raise ArgumentError, 'SPARC64 output must be separate from the reference, editable tree, workspace and working directory or its parents'
+            end
+          end
+
+          def previous_output_entries!
+            validate_output_paths!
+            return [[], []] unless File.exist?(output_dir)
+            raise ArgumentError, 'SPARC64 output is not a directory' unless File.directory?(output_dir)
+            return [[], []] if Dir.empty?(output_dir)
+            raise ArgumentError, 'SPARC64 output is not empty. Use --clean to replace a previous import.' unless clean_output
+
+            # Do not recursively erase user-selected directories. Only remove
+            # a complete, recognized export of this exact top. Never follow links.
+            entries = Dir.glob('**/*', base: output_dir, flags: File::FNM_DOTMATCH) - ['.']
+            paths = entries.map { |entry| File.join(output_dir, entry) }
+            if paths.any? { |path| File.symlink?(path) }
+              raise ArgumentError, 'SPARC64 output contains symbolic links'
+            end
+            reports = %w[import_report.json source_manifest.json]
+            report, manifest = reports.map do |name|
+              path = File.join(output_dir, name)
+              JSON.parse(File.read(path)) if File.file?(path)
+            end
+            files = report['raised_files'] if report.is_a?(Hash)
+            valid = files.is_a?(Array) && !files.empty? && files.all? { |name| name.is_a?(String) && name.end_with?('.rb') } &&
+                    report['success'] == true && report['top'] == top && report.dig('source_import', 'dialect') == 'moore' &&
+                    manifest.is_a?(Hash) && manifest['top'] == top && report['provenance'] == manifest
+            directories, leaves = paths.partition { |path| File.directory?(path) }
+            expected = valid && (reports + files).map { |name| File.join(output_dir, name) }
+            unless valid && expected.sort == leaves.sort && leaves.all? { |path| File.file?(path) } &&
+                   directories.all? { |dir| leaves.any? { |path| path.start_with?("#{dir}/") } }
+              raise ArgumentError, "Refusing to clean unrelated or incomplete SPARC64 output for #{top}"
+            end
+
+            [leaves, directories]
+          rescue JSON::ParserError
+            raise ArgumentError, "Invalid previous SPARC64 output for #{top}"
+          end
+
           def prepare_output_dir!
+            # Recheck after the potentially long elaboration before replacing files.
+            leaves, directories = previous_output_entries!
+            leaves.each { |path| File.unlink(path) }
+            directories.sort.reverse_each { |dir| Dir.rmdir(dir) }
             FileUtils.mkdir_p(output_dir)
-            return unless clean_output
-
-            Dir.glob(File.join(output_dir, '*'), File::FNM_DOTMATCH).each do |entry|
-              next if %w[. ..].include?(File.basename(entry))
-              next if File.basename(entry) == '.gitignore'
-
-              FileUtils.rm_rf(entry)
-            end
-          end
-
-          def run_import_task(mode:, mlir_path:, report_path:, manifest_path: nil, input_path: nil, extra_tool_args: [])
-            task_class = import_task_class
-            unless task_class
-              require 'rhdl'
-              require 'rhdl/cli/tasks/import_task'
-              task_class = RHDL::CLI::Tasks::ImportTask
-            end
-
-            options = {
-              mode: mode,
-              out: output_dir,
-              mlir_out: mlir_path,
-              report: report_path,
-              top: top,
-              require_verilog_import_top: true,
-              strict: strict,
-              raise_to_dsl: true,
-              format_output: false,
-              emit_runtime_json: emit_runtime_json,
-              tool_args: [
-                '--allow-use-before-declare',
-                '--ignore-unknown-modules',
-                '--timescale=1ns/1ps',
-                "--top=#{top}"
-              ] + Array(extra_tool_args)
-            }
-            options[:manifest] = manifest_path if manifest_path
-            options[:input] = input_path if input_path
-
-            task = task_class.new(options)
-            task.run
-
-            report_diags, report_raise_diags = diagnostics_from_report(report_path)
-            files_written = Dir.glob(File.join(output_dir, '**', '*.rb')).sort
-            {
-              success: true,
-              diagnostics: report_diags,
-              raise_diagnostics: report_raise_diags,
-              files_written: files_written
-            }
-          rescue StandardError, SystemStackError => e
-            {
-              success: false,
-              diagnostics: [e.message],
-              raise_diagnostics: [],
-              files_written: []
-            }
-          end
-
-          def diagnostics_from_report(report_path)
-            return [[], []] unless File.file?(report_path)
-
-            report = JSON.parse(File.read(report_path))
-            import_diags = Array(report['import_diagnostics']).map { |diag| diag['message'] }.compact
-            raise_diags = Array(report['raise_diagnostics']).map { |diag| diag['message'] }.compact
-            [import_diags, raise_diags]
-          rescue JSON::ParserError
-            [[], []]
-          end
-
-          def read_report(report_path)
-            return {} unless File.file?(report_path)
-
-            JSON.parse(File.read(report_path))
-          rescue JSON::ParserError
-            {}
-          end
-
-          def emit_normalized_core_mlir!(report_path:, diagnostics:)
-            normalized_mlir_path = File.join(output_dir, '.mixed_import', "#{top}.normalized.core.mlir")
-            FileUtils.mkdir_p(File.dirname(normalized_mlir_path))
-
-            emit_progress("emit normalized core MLIR: #{normalized_mlir_path}")
-            stdout, stderr, status = Open3.capture3(
-              RbConfig.ruby,
-              *$LOAD_PATH.map { |path| "-I#{path}" },
-              '-e',
-              normalized_core_mlir_script,
-              output_dir,
-              top_constant_name_for_loader,
-              top,
-              normalized_mlir_path
-            )
-
-            unless status.success? && File.file?(normalized_mlir_path)
-              diagnostics << 'Unable to emit normalized SPARC64 core MLIR from raised tree'
-              diagnostics.concat(stdout.to_s.lines.map(&:strip).reject(&:empty?).map { |line| "[normalized-core stdout] #{line}" })
-              diagnostics.concat(stderr.to_s.lines.map(&:strip).reject(&:empty?).map { |line| "[normalized-core stderr] #{line}" })
-              return nil
-            end
-
-            report = read_report(report_path)
-            report['artifacts'] ||= {}
-            report['artifacts']['normalized_core_mlir_path'] = normalized_mlir_path
-            File.write(report_path, JSON.pretty_generate(report))
-            normalized_mlir_path
-          end
-
-          def emit_normalized_core_mlir?
-            top.to_s == 's1_top'
-          end
-
-          # This artifact tests the Ruby hierarchy. The original core is
-          # retained separately in the import report for comparison.
-          def normalized_core_mlir_script
-            @normalized_core_mlir_script ||= <<~RUBY
-              require 'rhdl/codegen'
-              require_relative #{File.expand_path('../integration/import_loader', __dir__).inspect}
-
-              import_dir, top_constant, top_name, out_path = ARGV
-              component = RHDL::Examples::SPARC64::Integration::ImportLoader.load_component_class(
-                top: top_constant,
-                import_dir: import_dir
-              )
-              File.write(out_path, component.to_mlir_hierarchy(top_name: top_name, fresh: true))
-            RUBY
-          end
-
-          def top_constant_name_for_loader
-            top.split('_').map { |segment| segment.empty? ? segment : "#{segment[0].upcase}#{segment[1..]}" }.join
-          end
-
-          def remap_output_layout(files_written:, module_source_relpaths:, diagnostics:)
-            target_dirs_by_basename = Hash.new { |h, k| h[k] = [] }
-            module_source_relpaths.each do |module_name, rel_source_path|
-              rel_dir = File.dirname(rel_source_path.to_s)
-              next if rel_dir.nil? || rel_dir == '.'
-
-              basename = "#{underscore_module_name(module_name)}.rb"
-              target_dirs_by_basename[basename] << rel_dir
-            end
-
-            files_written.map do |source_path|
-              basename = File.basename(source_path)
-              dirs = target_dirs_by_basename[basename].uniq
-              if dirs.empty?
-                inferred_basename = infer_layout_basename(basename, target_dirs_by_basename.keys)
-                if inferred_basename
-                  dirs = target_dirs_by_basename[inferred_basename].uniq
-                end
-              end
-              if dirs.empty?
-                source_path
-              else
-                rel_dir = dirs.sort.first
-                if dirs.length > 1
-                  diagnostics << "SPARC64 layout ambiguous for #{basename}: #{dirs.sort.join(', ')}; using #{rel_dir}"
-                end
-
-                destination_dir = File.join(output_dir, rel_dir)
-                FileUtils.mkdir_p(destination_dir)
-                destination_path = File.join(destination_dir, basename)
-                next destination_path if File.expand_path(source_path) == File.expand_path(destination_path)
-
-                FileUtils.rm_f(destination_path)
-                FileUtils.mv(source_path, destination_path)
-                destination_path
-              end
-            end
-          end
-
-          def infer_layout_basename(basename, known_basenames)
-            stem = File.basename(basename, '.rb')
-            Array(known_basenames)
-              .select do |candidate|
-                candidate_stem = File.basename(candidate, '.rb')
-                stem.start_with?("#{candidate_stem}_")
-              end
-              .max_by { |candidate| File.basename(candidate, '.rb').length }
           end
 
           def source_relative_path(path)
@@ -1220,7 +515,7 @@ module RHDL
           end
 
           def copy_directory_contents(source_dir, destination_dir)
-            FileUtils.rm_rf(destination_dir) if File.exist?(destination_dir)
+            require_new_stage!(destination_dir)
             FileUtils.mkdir_p(destination_dir)
             Dir.children(source_dir).sort.each do |entry|
               next if entry == '.git'
@@ -1273,8 +568,8 @@ module RHDL
             EXCLUDED_SOURCE_PATHS.map { |path| remap_default_reference_path(path) }
           end
 
-          def force_stub_source_prefixes
-            FORCE_STUB_SOURCE_PREFIXES.map { |path| remap_default_reference_path(path) }
+          def board_peripheral_prefixes
+            BOARD_PERIPHERAL_PREFIXES.map { |path| remap_default_reference_path(path) }
           end
 
           def remap_default_reference_path(path)
