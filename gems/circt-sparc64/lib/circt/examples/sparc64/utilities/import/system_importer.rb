@@ -20,6 +20,9 @@ module RHDL
           RAISED_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'raised')
           IMPORT_ROOT = File.join(RHDL::Examples.root, 'sparc64', 'import')
           DEFAULT_OUTPUT_DIR = File.join(IMPORT_ROOT, DEFAULT_TOP)
+          # Date of the board translation revision. Regeneration on another
+          # day must reproduce the same source files for both profiles.
+          MODIFICATION_NOTICE = '# Modified 2026-12-30 by circtio. Translated from W1 RTL for two-state simulation.'
           DEFAULT_HEADER_SEARCH_DIRS = [
             File.join(DEFAULT_REFERENCE_ROOT, 'T1-common', 'include')
           ].freeze
@@ -238,6 +241,7 @@ module RHDL
             unless written == files.keys.sort && files.size == modules.size
               raise ArgumentError, 'SPARC64 module/file mismatch while raising Ruby'
             end
+            raised.files_written.each { |path| mark_translation!(path) }
 
             metadata = {
               success: true, top: top, strict: strict, source_import: report.metadata,
@@ -256,6 +260,18 @@ module RHDL
             FileUtils.cp(bundle.fetch(:manifest_path), result.manifest_path)
             File.write(result.report_path, JSON.pretty_generate(metadata) + "\n")
             result.success = true
+          end
+
+          # Fill the emitter's blank second line in the scratch tree. Keep
+          # the original license text and all source coordinates intact.
+          def mark_translation!(path)
+            source = File.binread(path)
+            magic = "# frozen_string_literal: true\n"
+            unless source.start_with?("#{magic}\n")
+              raise ArgumentError, "Unexpected Ruby header in #{File.basename(path)}"
+            end
+
+            File.binwrite(path, source.insert(magic.bytesize, MODIFICATION_NOTICE))
           end
 
           def emit_progress(message)
