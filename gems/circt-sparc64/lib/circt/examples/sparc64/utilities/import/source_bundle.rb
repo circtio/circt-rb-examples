@@ -82,6 +82,7 @@ module RHDL
               'models' => models.transform_values { |path| Digest::SHA256.file(path).hexdigest },
               'files' => files.to_h { |file| [file, provenance(file, root)] }
             }
+            metadata['event_controls'] = profile.event_controls if profile && !profile.event_controls.empty?
             metadata['cycle_delays'] = profile.cycle_delays if profile && !profile.cycle_delays.empty?
             manifest = File.join(root, 'source_manifest.json')
             File.write(manifest, JSON.pretty_generate(metadata))

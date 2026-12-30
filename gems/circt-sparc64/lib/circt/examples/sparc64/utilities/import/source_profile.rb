@@ -111,11 +111,12 @@ module RHDL
             ]
           }.freeze
 
-          attr_reader :tie_offs, :cycle_delays
+          attr_reader :tie_offs, :cycle_delays, :event_controls
 
           def initialize
             @tie_offs = []
             @cycle_delays = []
+            @event_controls = []
           end
 
           def prepare(file, text)
@@ -157,11 +158,31 @@ module RHDL
                                  'after' => replacement, 'reason' => reason }
                 end
               end
+              tlb_events(file, lines) if file == 'T1-common/srams/bw_r_tlb_fpga.v'
               lines.join
             end
           end
 
           private
+
+          # The FPGA TLB samples the inhibit on both edges. Holding it
+          # between edges is observable if scan changes during a lookup.
+          # Keep the line ranges stable for links back to the pinned file.
+          def tlb_events(file, lines)
+            lines[374..377] = <<~SV.lines
+              reg rst_tri_en_hi, rst_tri_en_lo;
+              always @(posedge clk) rst_tri_en_hi <= rst_tri_en;
+              always @(negedge clk) rst_tri_en_lo <= rst_tri_en;
+              wire rst_tri_en_lat = clk ? rst_tri_en_hi : rst_tri_en_lo;
+            SV
+            # Tag writes and valid CAM operations are mutually exclusive.
+            # Include the tag array in the asynchronous lookup dependencies.
+            lines[828..829] = ["always @*\n", "\n"]
+            @event_controls << { 'file' => file, 'lines' => [375, 378],
+                                 'reason' => 'Hold the CAM inhibit sampled at each clock transition' }
+            @event_controls << { 'file' => file, 'lines' => [829, 830],
+                                 'reason' => 'Include tte_tag_ram2 in the asynchronous CAM lookup' }
+          end
 
           def omit_delays(file, text, sites, reason)
             lines = text.lines
