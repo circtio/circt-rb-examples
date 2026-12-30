@@ -31,8 +31,10 @@ p result.report_path
 
 The default output is `examples/sparc64/import/TOP`. Choose a new or
 empty directory or pass `clean_output: true` to replace a previous import
-of the same top. Review changes before copying them into the separate
-`examples/sparc64/raised/TOP` tree that simulation reads.
+of the same top. In the workspace, the complete W1 system lives in
+`examples/sparc64/raised/`. Its `s1_top/` subtree supplies both processors
+and the bridge to each simulation profile. Review generated changes there
+before replacing any edits.
 
 The alternative `W1` profile adds the bus fabric, with external ports for
 the board’s unavailable peripherals. The gem ships the importer and loader.

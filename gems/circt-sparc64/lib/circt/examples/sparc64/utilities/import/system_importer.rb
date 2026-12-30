@@ -200,16 +200,35 @@ module RHDL
 
           private
 
+          # Both profiles use the same generated CPU. Place that complete
+          # subtree at s1_top/ when exporting the larger Wishbone system.
+          # Follow the elaborated instance graph, including specializations.
+          def nested_cpu(modules)
+            shared = Set.new
+            return shared unless top == 'W1' && maintain_directory_structure && modules.key?('s1_top')
+
+            pending = ['s1_top']
+            until pending.empty?
+              name = pending.pop
+              next unless shared.add?(name)
+
+              pending.concat(modules.fetch(name).fetch('instances').values)
+            end
+            shared
+          end
+
           # Only publish after every source has been raised. The original RTL,
           # Moore assembly and scratch paths do not belong to the runtime tree.
           def publish_source!(result, report, raised, bundle)
             modules = report.metadata.fetch('modules')
             raise ArgumentError, "Missing #{top} source module" unless modules.key?(top)
 
+            cpu = nested_cpu(modules)
             files = modules.to_h do |name, info|
               basename = "#{::CIRCT::Raise.underscore(name)}.rb"
               dir = maintain_directory_structure ? File.dirname(info.fetch('source')) : '.'
               relative = dir == '.' ? basename : File.join(dir, basename)
+              relative = File.join('s1_top', relative) if cpu.include?(name)
               target = File.expand_path(relative, output_dir)
               raise ArgumentError, "Invalid Ruby source path #{relative}" unless target.start_with?("#{output_dir}/")
 

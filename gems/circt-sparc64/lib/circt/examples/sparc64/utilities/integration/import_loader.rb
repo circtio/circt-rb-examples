@@ -25,7 +25,7 @@ module RHDL
             def source_import_dir(top: DEFAULT_IMPORT_TOP)
               raise ArgumentError, "Unsupported SPARC64 top #{top.inspect}" unless %w[s1_top W1].include?(top.to_s)
 
-              File.join(Import::SystemImporter::RAISED_ROOT, top.to_s)
+              top.to_s == 'W1' ? Import::SystemImporter::RAISED_ROOT : DEFAULT_IMPORT_DIR
             end
 
             def resolve_import_dir(import_dir: nil)
