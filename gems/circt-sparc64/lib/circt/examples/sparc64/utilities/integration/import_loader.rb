@@ -68,20 +68,26 @@ module RHDL
               resolved_reference_root = File.expand_path(reference_root)
               resolved_top_file = File.expand_path(import_top_file || default_import_top_file(reference_root: resolved_reference_root, import_top: import_top))
               resolved_patches_dir = ImportPatchSet.patches_dir(fast_boot: fast_boot, override: patches_dir)
-              build_dir = File.join(File.expand_path(build_cache_root), build_digest(
+              cache_path = File.join(File.expand_path(build_cache_root), build_digest(
                 reference_root: resolved_reference_root,
                 import_top: import_top,
                 import_top_file: resolved_top_file,
                 patches_dir: resolved_patches_dir,
                 patch_files: ImportPatchSet.patch_files(fast_boot: fast_boot, override: patches_dir)
               ))
-              return build_dir if import_tree_ready?(build_dir)
-
               FileUtils.mkdir_p(File.expand_path(build_cache_root))
-              # Other processes can reuse the tree only after a successful import.
-              File.open("#{build_dir}.lock", 'a') do |lock|
+              File.open("#{cache_path}.lock", 'a') do |lock|
                 lock.flock(File::LOCK_EX)
-                return build_dir if import_tree_ready?(build_dir)
+                # A damaged entry may now contain user edits. Leave it in
+                # place and publish to the next free slot under the same lock.
+                build_dir = cache_path
+                slot = 0
+                while File.exist?(build_dir) || File.symlink?(build_dir)
+                  return build_dir if import_tree_ready?(build_dir)
+
+                  slot += 1
+                  build_dir = "#{cache_path}-#{slot}"
+                end
 
                 # A failed import must not leave a partial directory that a
                 # later run could mistake for user files or a complete cache.
@@ -102,11 +108,14 @@ module RHDL
                   unless result.success?
                     raise RuntimeError, "Unable to build SPARC64 import tree at #{build_dir}: #{Array(result.diagnostics).join("\n")}"
                   end
-                  File.write(File.join(output, '.complete'), File.basename(build_dir))
+                  receipt = tree_receipt(output, File.basename(build_dir))
+                  raise 'Invalid SPARC64 import output' unless receipt
+
+                  File.open(File.join(output, '.complete'), 'wx') { |file| file.write(receipt) }
                   File.rename(output, build_dir)
                 end
+                build_dir
               end
-              build_dir
             end
 
             def load_tree!(import_dir: nil)
@@ -170,7 +179,26 @@ module RHDL
 
             def import_tree_ready?(root)
               marker = File.join(root, '.complete')
-              File.file?(marker) && File.read(marker) == File.basename(root) && Dir.glob(File.join(root, '**', '*.rb')).any?
+              !File.symlink?(root) && !File.symlink?(marker) && File.file?(marker) &&
+                File.read(marker) == tree_receipt(root, File.basename(root))
+            rescue Errno::ENOENT
+              false
+            end
+
+            def tree_receipt(root, key)
+              return if File.symlink?(root)
+
+              files = Dir.glob('**/*', base: root, flags: File::FNM_DOTMATCH).sort.filter_map do |name|
+                path = File.join(root, name)
+                return if File.symlink?(path)
+                next if name == '.complete' || File.directory?(path)
+                return unless File.file?(path)
+
+                [name, Digest::SHA256.file(path).hexdigest]
+              end
+              return unless files.any? { |name, _| name.end_with?('.rb') }
+
+              Digest::SHA256.hexdigest(JSON.generate([key, files]))
             end
           end
         end
