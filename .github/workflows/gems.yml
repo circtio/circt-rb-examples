@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: circtio/circt-rb
-          ref: acea6c81e0d7f67bd31065000eccd4fc76f20c2e
+          ref: f916d2e64c7b728b306fec223515220f5a9ba8dd
           path: circt-rb
           persist-credentials: false
       - uses: actions/checkout@v4
