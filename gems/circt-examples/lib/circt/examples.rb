@@ -4,6 +4,7 @@ require 'circt/dsl'
 
 module CIRCT::Examples
   {
+    PacketRouter: 'packet_router',
     CPU8: 'cpu8',
     MOS6502: 'mos6502',
     Apple2: 'apple2',

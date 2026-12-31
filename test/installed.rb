@@ -44,7 +44,7 @@ Dir.glob('**/*', base: spec.full_gem_path).each do |path|
   absolute = File.join(spec.full_gem_path, path)
   raise "Unexpected symlink #{path}" if File.symlink?(absolute)
   next if File.directory?(absolute) || %w[README.md LICENSE].include?(path)
-  next if board == 'examples' && path == 'lib/circt/examples.rb'
+  next if board == 'examples' && %w[lib/circt/examples.rb lib/circt/examples/packet_router.rb].include?(path)
   next if board != 'examples' && path.match?(%r{\Alib/circt/examples/#{board}(?:/.*)?\.rb\z})
 
   raise "Unexpected payload #{name}/#{path}"
@@ -141,6 +141,10 @@ when 'sparc64'
         File.expand_path('boards/sparc64/raised/s1_top'))
 when 'examples'
   raise 'Eagerly loaded board code' unless CIRCT::Examples.autoload?(:GameBoy)
+  router = CIRCT::Examples::PacketRouter.new.reset
+  router.poke([:ingress, 0], valid: true, bits: {dst: 1, data: 123}).step
+  router.poke([:ingress, 0, :valid], false).step
+  router.expect([:egress, 1, :valid], true).expect([:egress, 1, :bits], {src: 0, data: 123})
   check(CIRCT::Examples::CPU8::CPU, RHDL::HDL::CPU::CPU)
   check(CIRCT::Examples::MOS6502::CPU, RHDL::Examples::MOS6502::CPU)
   check(CIRCT::Examples::Apple2::Apple2, RHDL::Examples::Apple2::Apple2)
