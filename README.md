@@ -96,6 +96,12 @@ The standalone check above builds local gems in strict mode and runs
 It checks the installed payload and declared dependencies, exercises each
 simulation or importer, and checks the legacy and public namespaces.
 
+With the pinned CIRCT tools and compiler package available, run
+`bundle exec ruby test/compiled.rb` from this checkout. It builds the CPU8,
+MOS 6502, Apple II, Game Boy and RISC-V hierarchies directly from their
+Ruby generators. Recompiling each exported FIRRTL circuit must reproduce
+the same verified MLIR bytecode.
+
 In the full workspace, the existing `examples/*` commands, utilities,
 and relative require paths use the same
 Ruby files through compatibility links. The board gems contain the reusable
