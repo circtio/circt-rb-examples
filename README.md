@@ -75,8 +75,11 @@ start in `packages/circt-rb-examples` and skip the clone commands.
 ```sh
 git clone https://github.com/circtio/circt-rb-examples.git
 git clone https://github.com/circtio/circt-rb.git
+git -C circt-rb checkout --detach 423e8cee3f47769894d801fd0c1aef2fd50d2443
 git clone https://github.com/circtio/circt-host.git
+git -C circt-host checkout --detach 8ab866c8f4723fa79532cec0a9a7f69625e78d3a
 git clone https://github.com/circtio/circt-runtime.git
+git -C circt-runtime checkout --detach 173071bb2db074ad3d11370dc509049cd7c57894
 cd circt-rb-examples
 bundle install
 ruby ../circt-rb/test/packages.rb

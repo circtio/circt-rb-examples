@@ -17,18 +17,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: circtio/circt-rb
-          ref: e6f27c1839ced95f628501f2585dc935fb346ec4
+          ref: 423e8cee3f47769894d801fd0c1aef2fd50d2443
           path: circt-rb
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: circtio/circt-host
-          ref: abc955a7497718fa19606eb595eea71bc2c95480
+          ref: 8ab866c8f4723fa79532cec0a9a7f69625e78d3a
           path: circt-host
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: circtio/circt-runtime
+          ref: 173071bb2db074ad3d11370dc509049cd7c57894
           path: circt-runtime
           persist-credentials: false
       - name: Ensure libffi headers for Fiddle
