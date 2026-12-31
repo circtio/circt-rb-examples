@@ -96,9 +96,9 @@ start in `packages/circt-rb-examples` and skip the clone commands.
 ```sh
 git clone --branch codex/chisel-parity https://github.com/circtio/circt-rb-examples.git
 git clone https://github.com/circtio/circt-rb.git
-git -C circt-rb checkout --detach a154db354537d0cd3a1f9710c6b9bf9e433517d1
+git -C circt-rb checkout --detach db05507a9e5edc8381aad52f14f30ce5cdf099d6
 git clone https://github.com/circtio/circt-host.git
-git -C circt-host checkout --detach dc5c6733eb546b9bc50dea17fb642adb38acc387
+git -C circt-host checkout --detach 2260859c483324ec7be0f3f752d7852b6bba56d8
 git clone https://github.com/circtio/circt-runtime.git
 git -C circt-runtime checkout --detach 173071bb2db074ad3d11370dc509049cd7c57894
 cd circt-rb-examples
