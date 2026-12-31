@@ -65,6 +65,27 @@ different examples directory. You can also pass source paths directly, as
 shown in the [AO486](gems/circt-ao486) and [SPARC64](gems/circt-sparc64)
 examples. Generated designs and simulator build caches stay in the workspace.
 
+## Try the packet router
+
+The source checkout adds a [typed packet router](gems/circt-examples/lib/circt/examples/packet_router.rb).
+After the development setup below, run the [scoreboard](test/packet_router.rb)
+from this directory.
+
+```sh
+bundle exec ruby test/packet_router.rb
+BACKENDS=ruby,verilator bundle exec ruby test/packet_router.rb
+```
+
+The first command uses the Ruby interpreter. The second also requires
+the compiler and Verilator. Each input has a FIFO and each output has
+a round-robin arbiter and a holding queue. A stalled consumer sees a
+stable packet until it accepts the transfer. An out-of-range destination
+raises `bad_route` and keeps the corresponding input's `ready` low.
+
+The test drives three producers into two consumers, then two producers
+into three consumers. It tracks every accepted packet by input and
+destination, checks ordering, stalls consumers and drains the queues.
+
 ## Development
 
 Clone these projects into the same parent directory with Git symlinks
@@ -73,11 +94,11 @@ enabled. If you already have
 start in `packages/circt-rb-examples` and skip the clone commands.
 
 ```sh
-git clone https://github.com/circtio/circt-rb-examples.git
+git clone --branch codex/chisel-parity https://github.com/circtio/circt-rb-examples.git
 git clone https://github.com/circtio/circt-rb.git
-git -C circt-rb checkout --detach 30a31dddda9085f86b5f2958eba512ab845b9ed9
+git -C circt-rb checkout --detach a154db354537d0cd3a1f9710c6b9bf9e433517d1
 git clone https://github.com/circtio/circt-host.git
-git -C circt-host checkout --detach 7bdc3ff335e936cc8358b6f241d92bd0bbf01e88
+git -C circt-host checkout --detach dc5c6733eb546b9bc50dea17fb642adb38acc387
 git clone https://github.com/circtio/circt-runtime.git
 git -C circt-runtime checkout --detach 173071bb2db074ad3d11370dc509049cd7c57894
 cd circt-rb-examples
