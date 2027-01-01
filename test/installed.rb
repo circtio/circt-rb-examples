@@ -160,6 +160,12 @@ else
   abort "Unknown example #{board}"
 end
 
+if %w[cpu8 mos6502 apple2 gameboy riscv].include?(entry)
+  raise "Missing reference simulator for #{entry}" unless dependencies.include?('circt-sim-ruby')
+  raise "Unexpected compiler dependency for #{entry}" if dependencies.include?('circt-core')
+  raise "Activated native code for #{entry}" if defined?(CIRCT::NativeCore) || defined?(Fiddle)
+end
+
 loaded = Gem.loaded_specs.keys & BOARDS.map { |id| "circt-#{id}" }
 check(loaded, [name]) unless board == 'examples'
 check((Gem.loaded_specs.keys - dependencies).grep(/\Acirct(?:-|$)/), [])
