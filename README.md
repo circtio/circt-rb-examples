@@ -4,6 +4,7 @@ The `circt-examples` gem installs seven boards and loads each one on first
 use. Each board also has its own gem with the full Ruby implementation.
 The [`circt-examples` prerelease](https://rubygems.org/gems/circt-examples/versions/0.1.0.pre.1)
 pins the boards to the matching [Ruby SDK](https://github.com/circtio/circt-rb).
+The source checkout uses `0.2.0.pre.1` across the SDK and examples.
 
 ## Install from RubyGems
 
@@ -14,10 +15,10 @@ system Ruby on Debian or Ubuntu, install `build-essential`, `ruby-dev`
 and `libffi-dev`.
 
 ```sh
-gem install circt-examples --pre
+gem install circt-examples -v 0.1.0.pre.1
 ```
 
-For just the CPU below, run `gem install circt-cpu8 --pre`.
+For just the CPU below, run `gem install circt-cpu8 -v 0.1.0.pre.1`.
 In a Bundler project, add `gem 'circt-examples', '0.1.0.pre.1'` or
 `gem 'circt-cpu8', '0.1.0.pre.1'` to the Gemfile, run `bundle install`
 and prefix Ruby commands with `bundle exec`.
@@ -94,9 +95,9 @@ enabled. If you already have
 start in `packages/circt-rb-examples` and skip the clone commands.
 
 ```sh
-git clone --branch codex/chisel-parity https://github.com/circtio/circt-rb-examples.git
+git clone https://github.com/circtio/circt-rb-examples.git
 git clone https://github.com/circtio/circt-rb.git
-git -C circt-rb checkout --detach 78ae9cffad8f8ccade1ceafd0c7a447d0a7120eb
+git -C circt-rb checkout --detach fbf8d55db01eac3eb1700fa471c9e0980139e178
 git clone https://github.com/circtio/circt-host.git
 git -C circt-host checkout --detach 06a4714101fae26d115e00d7d176616720964d5a
 git clone https://github.com/circtio/circt-runtime.git
@@ -111,8 +112,8 @@ Gemfile beside the checked-out repositories.
 
 ```ruby
 source 'https://rubygems.org'
-gem 'circt-components', '= 0.1.0.pre.1', path: 'circt-rb/gems', glob: '*/*.gemspec'
-gem 'circt-cpu8', '= 0.1.0.pre.1', path: 'circt-rb-examples/gems/circt-cpu8'
+gem 'circt-components', '= 0.2.0.pre.1', path: 'circt-rb/gems', glob: '*/*.gemspec'
+gem 'circt-cpu8', '= 0.2.0.pre.1', path: 'circt-rb-examples/gems/circt-cpu8'
 ```
 
 The standalone check above builds local gems in strict mode and runs
