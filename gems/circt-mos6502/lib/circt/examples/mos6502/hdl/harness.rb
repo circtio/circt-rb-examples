@@ -18,7 +18,7 @@ module RHDL
 
     def initialize(memory = nil, cpu: nil)
       @memory = memory || Memory.new("mem")
-      @cpu = cpu || CPU.new("cpu").cache_combinational_behavior!(static_expressions: true)
+      @cpu = cpu || CPU.new("cpu")
       @clock_count = 0
       @halted = false
       @breakpoints = []
