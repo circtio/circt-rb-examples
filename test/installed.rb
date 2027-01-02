@@ -5,7 +5,7 @@ require 'tmpdir'
 require 'rbconfig'
 
 BOARDS = %w[cpu8 mos6502 apple2 gameboy riscv ao486 sparc64].freeze
-VERSION = '0.2.0.pre.1'
+VERSION = '0.3.0.pre.1'
 
 if ARGV.empty?
   root = File.expand_path(__FILE__)

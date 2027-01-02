@@ -2,33 +2,31 @@
 
 The `circt-examples` gem installs seven boards and loads each one on first
 use. Each board also has its own gem with the full Ruby implementation.
-For the Rust graph interpreter, follow [Development](#development). It is
-available from the source branch together with the matching
-[Ruby SDK](https://github.com/circtio/circt-rb/tree/codex/portable-graph).
+The [Ruby SDK](https://github.com/circtio/circt-rb) runs hardware on the
+Rust graph interpreter by default.
 
 ## Install from RubyGems
 
-The following commands install the earlier prerelease with the Ruby interpreter.
-
-Use Ruby 3.1 or newer. Install all seven boards and their Ruby dependencies
+Use Ruby 3.1 or newer and stable Rust with Cargo. RubyGems builds the
+graph interpreter during installation. Install all seven boards
 with one command. To build the SDK's `fiddle` dependency, you need a C
 compiler, Make and the development headers for Ruby and libffi. For the
 system Ruby on Debian or Ubuntu, install `build-essential`, `ruby-dev`
 and `libffi-dev`.
 
 ```sh
-gem install circt-examples -v 0.2.0.pre.1
+gem install circt-examples -v 0.3.0.pre.1
 ```
 
-For just the CPU below, run `gem install circt-cpu8 -v 0.2.0.pre.1`.
-In a Bundler project, add `gem 'circt-examples', '0.2.0.pre.1'` or
-`gem 'circt-cpu8', '0.2.0.pre.1'` to the Gemfile, run `bundle install`
+For just the CPU below, run `gem install circt-cpu8 -v 0.3.0.pre.1`.
+In a Bundler project, add `gem 'circt-examples', '0.3.0.pre.1'` or
+`gem 'circt-cpu8', '0.3.0.pre.1'` to the Gemfile, run `bundle install`
 and prefix Ruby commands with `bundle exec`.
 
 ## Try the educational CPU
 
-Save this as `cpu.rb` and run `bundle exec ruby cpu.rb` in the source
-checkout. The example needs no CIRCT tools or external ROM.
+Save this as `cpu.rb` and run `ruby cpu.rb`. In a Bundler project, use
+`bundle exec ruby cpu.rb`. The example needs no CIRCT tools or external ROM.
 
 ```ruby
 require 'circt/examples/cpu8'
@@ -37,6 +35,7 @@ cpu = CIRCT::Examples::CPU8::Harness.new(memory_contents: [0xA0, 5, 0xF0])
 cpu.step
 puts cpu.acc # 5
 puts cpu.cpu.backend # graph
+cpu.cpu.close
 ```
 
 For the umbrella gem, use `require 'circt/examples'` and the same constants.
@@ -101,8 +100,8 @@ with Git symlinks enabled. If you already have
 start in `packages/circt-rb-examples` and skip the clone commands.
 
 ```sh
-git clone -b codex/portable-graph https://github.com/circtio/circt-rb-examples.git
-git clone -b codex/portable-graph https://github.com/circtio/circt-rb.git
+git clone https://github.com/circtio/circt-rb-examples.git
+git clone https://github.com/circtio/circt-rb.git
 git clone https://github.com/circtio/circt-host.git
 git -C circt-host checkout --detach c4793902a63d5478c2d7b69f46540a48d01e4165
 git clone https://github.com/circtio/circt-runtime.git
@@ -118,8 +117,8 @@ Gemfile beside the checked-out repositories.
 
 ```ruby
 source 'https://rubygems.org'
-gem 'circt-components', '= 0.2.0.pre.1', path: 'circt-rb/gems', glob: '*/*.gemspec'
-gem 'circt-cpu8', '= 0.2.0.pre.1', path: 'circt-rb-examples/gems/circt-cpu8'
+gem 'circt-components', '= 0.3.0.pre.1', path: 'circt-rb/gems', glob: '*/*.gemspec'
+gem 'circt-cpu8', '= 0.3.0.pre.1', path: 'circt-rb-examples/gems/circt-cpu8'
 ```
 
 The standalone check above builds local gems in strict mode and runs
