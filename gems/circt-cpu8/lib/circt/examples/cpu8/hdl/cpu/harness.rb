@@ -99,11 +99,13 @@ module RHDL
           if arcilator_gpu_mode?
             self.class.ensure_arcilator_gpu_available!
             require_relative '../../utilities/runners/arcilator_gpu_runner'
+            @pc_signal = 'pc_reg__q'
             @sim = RHDL::Examples::CPU8Bit::ArcilatorGpuRunner.new
             @memory = RunnerMemory64K.new(@sim)
             ensure_runner_cpu8bit_mode!
           else
             design = RHDL::HDL::CPU::CPU.to_circt_design
+            @pc_signal = design.register_driver('pc_reg__q')
             plan = RHDL::Sim::Native::IR.compiled_plan(design, backend: @sim_backend)
 
             require 'rhdl/sim/native/ir/simulator'
@@ -148,7 +150,7 @@ module RHDL
 
         def pc=(value)
           # Set PC by poking the register value directly
-          @sim.poke('pc_reg__q', value & 0xFFFF)
+          @sim.poke(@pc_signal, value & 0xFFFF)
           @sim.evaluate
         end
 

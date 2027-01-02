@@ -37,6 +37,7 @@ module RHDL
             @rst = 0
 
             design = CPU.to_circt_design(top_name: name || 'riscv_pipeline_ir')
+            @pc_register = design.register_driver(:debug_pc)
             plan = RHDL::Sim::Native::IR.compiled_plan(design, backend: backend, optimize: backend.to_sym == :jit)
             @sim = RHDL::Sim::Native::IR::Simulator.new(
               plan,
@@ -310,11 +311,7 @@ module RHDL
           end
 
           def poke_internal_pc!(value)
-            candidates = %w[pc_reg__pc current_pc pc]
-            signal = candidates.find { |name| @sim.has_signal?(name) }
-            raise NotImplementedError, 'Unable to locate internal PC signal in IR simulator' unless signal
-
-            @sim.poke(signal, value & 0xFFFF_FFFF)
+            @sim.poke(@pc_register, value & 0xFFFF_FFFF)
             @sim.evaluate
           end
 

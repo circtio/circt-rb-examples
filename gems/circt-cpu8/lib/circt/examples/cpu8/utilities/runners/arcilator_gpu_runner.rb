@@ -257,7 +257,7 @@ module RHDL
             File.write(mlir_file, cpu_mlir(design))
             packed = RHDL::Codegen::CIRCT::ArcilatorPresets.prepare(mlir_file, File.join(work, 'cpu8bit_packed.mlir'))
             compile_with_arcilator(packed, ll_file, state_file, obj_file, flags)
-            write_wrapper(wrapper_file, state_file)
+            write_wrapper(wrapper_file, state_file, design)
             link_shared_library(wrapper_file, obj_file, output)
           end
         end
@@ -337,7 +337,7 @@ module RHDL
           run_or_raise(cmd, 'C++ link', File.join(File.dirname(wrapper_file), 'cpu8bit_arcilator_gpu.log'))
         end
 
-        def write_wrapper(path, state_path)
+        def write_wrapper(path, state_path, design)
           state = JSON.parse(File.read(state_path))
           mod = state.find { |entry| entry['name'] == 'cpu8bit' }
           raise LoadError, 'Missing cpu8bit state in Arcilator output' unless mod
@@ -353,7 +353,8 @@ module RHDL
 
           # HW inlining keeps the instance path and the register SSA name.
           # Bind the harness's existing PC probe to the storage, not pc_out.
-          pc = states.find { |entry| entry['type'] == 'register' && entry['name'] == 'pc_reg/q_q' }
+          storage = design.register_driver('pc_reg__q').gsub('__', '/')
+          pc = states.find { |entry| entry['type'] == 'register' && entry['name'] == storage }
           raise LoadError, 'Missing 16-bit program counter register' unless pc && pc['numBits'] == 16
 
           offsets['pc_reg__q'] = pc.fetch('offset')
