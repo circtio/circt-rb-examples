@@ -106,7 +106,7 @@ git clone -b codex/portable-graph https://github.com/circtio/circt-rb.git
 git clone https://github.com/circtio/circt-host.git
 git -C circt-host checkout --detach c4793902a63d5478c2d7b69f46540a48d01e4165
 git clone https://github.com/circtio/circt-runtime.git
-git -C circt-runtime checkout --detach b9f66bd345beefdc615740096df7ac3854e6f70a
+git -C circt-runtime checkout --detach c4432707d7ef24c53848f30c4fcb68b73bbecd24
 cd circt-rb-examples
 bundle install
 cargo build --locked --release --lib --manifest-path ../circt-rb/gems/circt-graph-interpreter/ext/graph/Cargo.toml --target-dir ../circt-rb/pkg/graph
