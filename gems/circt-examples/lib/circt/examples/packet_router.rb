@@ -6,7 +6,8 @@ module CIRCT::Examples
   # One input FIFO per producer and a round-robin arbiter per destination.
   # The output holding queues make each grant irrevocable once presented.
   # An invalid destination is reported on bad_route and is never accepted.
-  class PacketRouter < CIRCT::TypedComponent
+  class PacketRouter < CIRCT::Component
+    clocked!
     parameter :inputs, default: 3
     parameter :outputs, default: 2
     parameter :depth, default: 2
