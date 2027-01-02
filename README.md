@@ -2,25 +2,24 @@
 
 The `circt-examples` gem installs seven boards and loads each one on first
 use. Each board also has its own gem with the full Ruby implementation.
-The [`circt-examples` prerelease](https://rubygems.org/gems/circt-examples/versions/0.1.0.pre.1)
+The [`circt-examples` prerelease](https://rubygems.org/gems/circt-examples/versions/0.2.0.pre.1)
 pins the boards to the matching [Ruby SDK](https://github.com/circtio/circt-rb).
-The source checkout uses `0.2.0.pre.1` across the SDK and examples.
 
 ## Install from RubyGems
 
-Use Ruby 3.1 or newer. Install all seven board libraries and the SDK
+Use Ruby 3.1 or newer. Install all seven boards and their Ruby dependencies
 with one command. To build the SDK's `fiddle` dependency, you need a C
 compiler, Make and the development headers for Ruby and libffi. For the
 system Ruby on Debian or Ubuntu, install `build-essential`, `ruby-dev`
 and `libffi-dev`.
 
 ```sh
-gem install circt-examples -v 0.1.0.pre.1
+gem install circt-examples -v 0.2.0.pre.1
 ```
 
-For just the CPU below, run `gem install circt-cpu8 -v 0.1.0.pre.1`.
-In a Bundler project, add `gem 'circt-examples', '0.1.0.pre.1'` or
-`gem 'circt-cpu8', '0.1.0.pre.1'` to the Gemfile, run `bundle install`
+For just the CPU below, run `gem install circt-cpu8 -v 0.2.0.pre.1`.
+In a Bundler project, add `gem 'circt-examples', '0.2.0.pre.1'` or
+`gem 'circt-cpu8', '0.2.0.pre.1'` to the Gemfile, run `bundle install`
 and prefix Ruby commands with `bundle exec`.
 
 ## Try the educational CPU
