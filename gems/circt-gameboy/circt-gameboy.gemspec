@@ -5,5 +5,5 @@ require_relative '../../gem_spec'
 CirctExamplesGem.build(
   __FILE__,
   summary: 'Game Boy hardware model and HDL loader',
-  dependencies: %w[circt-components circt-sim-ruby]
+  dependencies: %w[circt-components circt-graph-interpreter]
 )

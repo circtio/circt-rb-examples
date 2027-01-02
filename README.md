@@ -2,10 +2,13 @@
 
 The `circt-examples` gem installs seven boards and loads each one on first
 use. Each board also has its own gem with the full Ruby implementation.
-The [`circt-examples` prerelease](https://rubygems.org/gems/circt-examples/versions/0.2.0.pre.1)
-pins the boards to the matching [Ruby SDK](https://github.com/circtio/circt-rb).
+For the Rust graph interpreter, follow [Development](#development). It is
+available from the source branch together with the matching
+[Ruby SDK](https://github.com/circtio/circt-rb/tree/codex/portable-graph).
 
 ## Install from RubyGems
+
+The following commands install the earlier prerelease with the Ruby interpreter.
 
 Use Ruby 3.1 or newer. Install all seven boards and their Ruby dependencies
 with one command. To build the SDK's `fiddle` dependency, you need a C
@@ -24,8 +27,8 @@ and prefix Ruby commands with `bundle exec`.
 
 ## Try the educational CPU
 
-Save this as `cpu.rb` and run `ruby cpu.rb`. The example uses
-the Ruby interpreter and needs no compiler or external ROM.
+Save this as `cpu.rb` and run `bundle exec ruby cpu.rb` in the source
+checkout. The example needs no CIRCT tools or external ROM.
 
 ```ruby
 require 'circt/examples/cpu8'
@@ -33,6 +36,7 @@ require 'circt/examples/cpu8'
 cpu = CIRCT::Examples::CPU8::Harness.new(memory_contents: [0xA0, 5, 0xF0])
 cpu.step
 puts cpu.acc # 5
+puts cpu.cpu.backend # graph
 ```
 
 For the umbrella gem, use `require 'circt/examples'` and the same constants.
@@ -49,8 +53,11 @@ For the umbrella gem, use `require 'circt/examples'` and the same constants.
 
 ## What each gem needs
 
-The five hand-written designs depend on `circt-components` and can run Ruby
-simulation without a CIRCT installation. To compile a design, use a native
+The five handwritten designs use `circt-components` and
+`circt-graph-interpreter`. Hardware uses the Rust interpreter by default.
+Ruby callbacks, including host-managed memory and I/O, run in Ruby.
+Use `backend: :ruby` to check a component against the reference interpreter.
+To compile a design, use a compiled
 harness, or load a generated Game Boy tree, also install and require the
 matching `circt` SDK. The [Game Boy importer](gems/circt-gameboy) has a
 separate `circt/examples/gameboy/import` entry point. Compilation needs the
@@ -73,10 +80,10 @@ from this directory.
 
 ```sh
 bundle exec ruby test/packet_router.rb
-BACKENDS=ruby,verilator bundle exec ruby test/packet_router.rb
+BACKENDS=graph,ruby,verilator bundle exec ruby test/packet_router.rb
 ```
 
-The first command uses the Ruby interpreter. The second also requires
+The first command uses the Rust interpreter. The second also requires
 the compiler and Verilator. Each input has a FIFO and each output has
 a round-robin arbiter and a holding queue. A stalled consumer sees a
 stable packet until it accepts the transfer. An out-of-range destination
@@ -88,21 +95,21 @@ destination, checks ordering, stalls consumers and drains the queues.
 
 ## Development
 
-Clone these projects into the same parent directory with Git symlinks
-enabled. If you already have
+Use stable Rust and clone these projects into the same parent directory
+with Git symlinks enabled. If you already have
 [circt-workspace](https://github.com/circtio/circt-workspace) with its submodules,
 start in `packages/circt-rb-examples` and skip the clone commands.
 
 ```sh
-git clone https://github.com/circtio/circt-rb-examples.git
-git clone https://github.com/circtio/circt-rb.git
-git -C circt-rb checkout --detach 9cbdf1cea7c922c6e68d5ce483f7a39aea2cd480
+git clone -b codex/portable-graph https://github.com/circtio/circt-rb-examples.git
+git clone -b codex/portable-graph https://github.com/circtio/circt-rb.git
 git clone https://github.com/circtio/circt-host.git
-git -C circt-host checkout --detach aaea254f4fb6749b97d403c187884e26dc61b257
+git -C circt-host checkout --detach c4793902a63d5478c2d7b69f46540a48d01e4165
 git clone https://github.com/circtio/circt-runtime.git
-git -C circt-runtime checkout --detach 173071bb2db074ad3d11370dc509049cd7c57894
+git -C circt-runtime checkout --detach b9f66bd345beefdc615740096df7ac3854e6f70a
 cd circt-rb-examples
 bundle install
+cargo build --locked --release --lib --manifest-path ../circt-rb/gems/circt-graph-interpreter/ext/graph/Cargo.toml --target-dir ../circt-rb/pkg/graph
 ruby ../circt-rb/test/packages.rb
 ```
 

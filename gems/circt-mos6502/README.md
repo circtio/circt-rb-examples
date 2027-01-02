@@ -9,6 +9,7 @@ assembler = CIRCT::Examples::MOS6502::Assembler.new
 p assembler.assemble('LDA #$2A') # [169, 42]
 ```
 
-Ruby simulation uses `circt-components`. For compilation or native simulation,
+Hardware uses the Rust graph interpreter from IRB or a script. Software
+callbacks run in Ruby. For compilation or compiled simulation,
 add the matching `circt` SDK and the pinned CIRCT tools. ROMs and other
 software images are external inputs.

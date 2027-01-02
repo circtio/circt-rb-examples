@@ -38,6 +38,9 @@ dependencies = Gem.loaded_specs.keys
 require 'circt' if %w[gameboy/import examples/import-first].include?(entry)
 require 'circt/examples/gameboy/import' if entry == 'examples/import-first'
 require feature
+if %w[cpu8 mos6502 apple2 gameboy riscv examples].include?(entry)
+  raise "Loaded the simulator during require of #{entry}" if defined?(CIRCT::Typed::Frame) || defined?(Fiddle)
+end
 spec = Gem.loaded_specs.fetch(name)
 raise "Expected installed #{name}" unless $LOADED_FEATURES.include?(File.join(spec.full_gem_path, 'lib', "#{feature}.rb"))
 Dir.glob('**/*', base: spec.full_gem_path).each do |path|
@@ -57,15 +60,19 @@ end
 case entry
 when 'cpu8'
   cpu = CIRCT::Examples::CPU8::Harness.new(memory_contents: [0xA0, 5, 0xF0])
+  check(cpu.cpu.backend, :graph)
   cpu.step
   check(cpu.acc, 5)
 when 'mos6502'
   bytes = CIRCT::Examples::MOS6502::Assembler.new.assemble('LDA #$2A')
   memory = CIRCT::Examples::MOS6502::Memory.new
+  check(memory.backend, :ruby)
+  memory.class.elaborate.simulate { |dut| check(dut.backend, :graph) }
   memory.load_program(bytes)
   check(memory.dump(0x8000, 2), [0xA9, 42])
 when 'apple2'
   rom = CIRCT::Examples::Apple2::CharacterROM.new('character')
+  check(rom.backend, :graph)
   rom.set_input(:addr, 8)
   [0, 1].each do |clk|
     rom.set_input(:clk, clk)
@@ -74,6 +81,7 @@ when 'apple2'
   check(rom.get_output(:dout), 4)
 when 'gameboy'
   timer = CIRCT::Examples::GameBoy::Timer.new('timer')
+  check(timer.backend, :graph)
   timer.set_input(:cpu_addr, 3)
   timer.propagate
   check(timer.get_output(:cpu_do), 0xf8)
@@ -87,6 +95,7 @@ when 'gameboy/import'
   check(importer.resolve_sources.fetch(:top).fetch(:file), File.expand_path('gb.v'))
 when 'riscv'
   branch = CIRCT::Examples::RISCV::BranchCond.new('branch')
+  check(branch.backend, :graph)
   branch.set_input(:rs1_data, 0xffff_ffff)
   branch.set_input(:rs2_data, 1)
   branch.set_input(:funct3, CIRCT::Examples::RISCV::Funct3::BLT)
@@ -142,6 +151,7 @@ when 'sparc64'
 when 'examples'
   raise 'Eagerly loaded board code' unless CIRCT::Examples.autoload?(:GameBoy)
   router = CIRCT::Examples::PacketRouter.new.reset
+  check(router.backend, :graph)
   router.poke([:ingress, 0], valid: true, bits: {dst: 1, data: 123}).step
   router.poke([:ingress, 0, :valid], false).step
   router.expect([:egress, 1, :valid], true).expect([:egress, 1, :bits], {src: 0, data: 123})
@@ -161,9 +171,9 @@ else
 end
 
 if %w[cpu8 mos6502 apple2 gameboy riscv].include?(entry)
-  raise "Missing reference simulator for #{entry}" unless dependencies.include?('circt-sim-ruby')
+  raise "Missing graph interpreter for #{entry}" unless dependencies.include?('circt-graph-interpreter')
   raise "Unexpected compiler dependency for #{entry}" if dependencies.include?('circt-core')
-  raise "Activated native code for #{entry}" if defined?(CIRCT::NativeCore) || defined?(Fiddle)
+  raise "Loaded the compiler for #{entry}" if defined?(CIRCT::NativeCore)
 end
 
 loaded = Gem.loaded_specs.keys & BOARDS.map { |id| "circt-#{id}" }
