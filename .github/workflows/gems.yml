@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: circtio/circt-rb
-          ref: 3d2d3aa9c9449057592afc5a90b69a717650ff13
+          ref: 2eec865c3d1bc3c1413c590a4780fc047e7d7e7d
           path: circt-rb
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: circtio/circt-host
-          ref: a46c24dd71b342d4339cb025fab180d4ff3b1122
+          ref: ea0e4e01a330cc8be11899ff96687b0c710a701c
           path: circt-host
           persist-credentials: false
       - uses: actions/checkout@v4
